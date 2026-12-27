@@ -24,7 +24,16 @@ disegnala di nuovo e scegli da **Era…** quella giusta: CmdGlide impara il tuo 
 
 ## Installazione
 
-Serve macOS 14 o successivo e Xcode 26 o successivo.
+Serve macOS 14 o successivo, su Mac Apple Silicon o Intel.
+
+1. Scarica il DMG dall'[ultima release](https://github.com/AchilleDellis99/CmdGlide/releases/latest), aprilo e trascina CmdGlide in Applicazioni.
+2. Apri CmdGlide. L'app non è autenticata da Apple, quindi macOS la blocca: vai in
+   Impostazioni di Sistema → Privacy e sicurezza e premi **Apri comunque**.
+3. Concedi il permesso **Accessibilità** quando l'app lo chiede.
+
+### Compilarla da sé
+
+Serve Xcode 26 o successivo. `./scripts/make-dmg.sh` crea il DMG, questo comando solo l'app:
 
 ```bash
 ./scripts/build-app.sh

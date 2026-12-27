@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release --product CmdGlide "$@"
 bin="$(swift build -c release --product CmdGlide "$@" --show-bin-path)"
-app=dist/CmdGlide.app
+app="${DIST:-dist}/CmdGlide.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/CmdGlide" "$app/Contents/MacOS/"
