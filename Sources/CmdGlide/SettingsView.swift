@@ -27,7 +27,11 @@ private struct PermissionBanner: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
-            Text("Per funzionare, CmdGlide ha bisogno del permesso Accessibilità.")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Per funzionare, CmdGlide ha bisogno del permesso Accessibilità.")
+                Text("Attivala nell’elenco. Se non c’è, trascinala lì dal Finder.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Spacer()
             Button("Concedi…") { model.requestPermission() }.buttonStyle(.borderedProminent)
         }

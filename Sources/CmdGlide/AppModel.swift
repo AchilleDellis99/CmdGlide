@@ -52,7 +52,13 @@ final class AppModel: ObservableObject {
     }
 
     func requestPermission() {
+        // Aggiunge l'app all'elenco, ma l'avviso di sistema non sempre compare:
+        // apriamo comunque la pagina giusta e mostriamo l'app, da trascinare se manca.
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     func setLaunchAtLogin(_ on: Bool) {
