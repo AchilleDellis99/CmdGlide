@@ -57,8 +57,8 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(run(trace([corner, PadPoint(0.4, 0.95)])).contains(.engaged(.top)))
     }
     func testTapsOnlyOnTopAndBottom() {
-        XCTAssertTrue(run([PadPoint(0.5, 0.95), PadPoint(0.5, 0.95)]).contains(.tap(.top)))
-        XCTAssertTrue(run([PadPoint(0.5, 0.05), PadPoint(0.5, 0.05)]).contains(.tap(.bottom)))
+        XCTAssertTrue(run([PadPoint(0.5, 0.95), PadPoint(0.5, 0.95)]).contains(.tap(.top, nil)))
+        XCTAssertTrue(run([PadPoint(0.5, 0.05), PadPoint(0.5, 0.05)]).contains(.tap(.bottom, nil)))
         XCTAssertEqual(run([PadPoint(0.5, 0.5), PadPoint(0.5, 0.5)]), [.ended])
     }
     func testPressedClickCountsOnceAndCanRepeat() {
@@ -66,21 +66,45 @@ final class EngineTests: XCTestCase {
         _ = e.command(down: true, at: 0)
         for t in [0.2, 1.2] {
             _ = e.touches([Touch(id: 1, point: PadPoint(0.5, 0.05))], at: t)
-            XCTAssertEqual(e.clickZone, .bottom)
-            e.consumeClick()
-            XCTAssertNil(e.clickZone)
+            XCTAssertEqual(e.clickSpot?.zone, .bottom)
+            e.pressClick()
+            XCTAssertEqual(e.releaseClick(), [.tap(.bottom, nil), .ended])
+            XCTAssertNil(e.clickSpot)
             XCTAssertEqual(e.touches([Touch(id: 1, point: PadPoint(0.5, 0.05))], at: t + 0.05), [])
             XCTAssertEqual(e.touches([], at: t + 0.1), [], "il rilascio non deve valere come secondo tocco")
         }
     }
+    func testTapSides() {
+        XCTAssertTrue(run([PadPoint(0.2, 0.95), PadPoint(0.2, 0.95)]).contains(.tap(.top, .left)))
+        XCTAssertTrue(run([PadPoint(0.8, 0.05), PadPoint(0.8, 0.05)]).contains(.tap(.bottom, .right)))
+    }
+    func testVerticalSettlingDoesNotLoseTheSwipe() {
+        // Il dito si appoggia, il punto letto sale, poi scorre in orizzontale.
+        let bottom = run(trace([PadPoint(0.4, 0.04), PadPoint(0.41, 0.13), PadPoint(0.7, 0.13)]))
+        XCTAssertEqual(bottom.filter { $0 == .swipe(.right) }.count, 1)
+        let top = run(trace([PadPoint(0.6, 0.96), PadPoint(0.59, 0.87), PadPoint(0.3, 0.87)]))
+        XCTAssertGreaterThanOrEqual(top.filter { $0 == .step(.left) }.count, 3)
+    }
+    func testPressAndSlideIsASwipeNotAClick() {
+        let e = GestureEngine()
+        _ = e.command(down: true, at: 0)
+        _ = e.touches([Touch(id: 1, point: PadPoint(0.4, 0.05))], at: 0.2)
+        e.pressClick()
+        var out: [Out] = []
+        for (i, p) in trace([PadPoint(0.4, 0.05), PadPoint(0.7, 0.05)]).enumerated() {
+            out += e.touches([Touch(id: 1, point: p)], at: 0.21 + Double(i) * 0.01)
+        }
+        out += e.releaseClick() + e.touches([], at: 1)
+        XCTAssertEqual(out, [.engaged(.bottom), .swipe(.right), .ended])
+    }
     func testClickElsewhereIsANormalClick() {
         let e = GestureEngine()
         _ = e.touches([Touch(id: 1, point: PadPoint(0.5, 0.05))], at: 0)
-        XCTAssertNil(e.clickZone, "senza ⌘")
+        XCTAssertNil(e.clickSpot, "senza ⌘")
         _ = e.touches([], at: 0.1)
         _ = e.command(down: true, at: 0.2)
         _ = e.touches([Touch(id: 1, point: PadPoint(0.5, 0.5))], at: 0.3)
-        XCTAssertNil(e.clickZone, "al centro")
+        XCTAssertNil(e.clickSpot, "al centro")
     }
     func testLongRestIsNotATap() {
         XCTAssertEqual(run([PadPoint(0.5, 0.95), PadPoint(0.5, 0.95)], dt: 0.3), [.ended])

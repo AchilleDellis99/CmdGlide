@@ -10,7 +10,7 @@ public final class GestureEngine {
         case adjust(Zone, Double)       // bordo sinistro/destro: frazione dell'altezza percorsa
         case step(Direction)            // bordo superiore: uno scatto
         case swipe(Direction)           // bordo inferiore: una volta per gesto
-        case tap(Zone)
+        case tap(Zone, Direction?)      // bordo alto/basso: terzo sinistro, centro (nil) o destro
         case drawing([PadPoint])        // tratto in corso
         case stroke([PadPoint])         // tratto finito, da riconoscere
         case ended
@@ -21,7 +21,8 @@ public final class GestureEngine {
     public var stepDistance = 0.08
 
     static let moveThreshold = 0.05
-    static let swipeDistance = 0.18
+    static let swipeDistance = 0.12
+    static let bandEscape = 0.2         // spostamento verticale che trasforma un bordo in disegno
     static let tapMaxDuration = 0.35
     static let commandSettle = 0.08     // evita scatti durante ⌘C, ⌘V...
     static let minStrokeLength = 0.5
@@ -37,6 +38,7 @@ public final class GestureEngine {
         var startTime: Double
         var touchBeganWithCommand: Bool
         var phase = Phase.undecided
+        var clicked = false
         var points: [PadPoint]
     }
 
@@ -71,18 +73,20 @@ public final class GestureEngine {
         return cancel()
     }
 
-    /// Zona in cui un clic premuto ora vale come un tocco. Nil se è un normale ⌘-clic.
-    public var clickZone: Zone? {
-        guard commandDownAt != nil, !blocked, fingers.count == 1, let s = session,
-              case .undecided = s.phase else { return nil }
-        return tapZone(s.last)
+    /// Punto in cui un clic premuto ora vale come un tocco. Nil se è un normale ⌘-clic.
+    public var clickSpot: (zone: Zone, side: Direction?)? {
+        guard commandDownAt != nil, !blocked, fingers.count == 1, let s = session else { return nil }
+        return tapSpot(s.start)
     }
 
-    /// Il clic è stato usato: il dito va sollevato prima di un nuovo gesto,
-    /// altrimenti il rilascio conterebbe come un secondo tocco.
-    public func consumeClick() {
+    /// Clic premuto su un bordo: se il dito poi scorre conta lo scorrimento, altrimenti è un tocco.
+    public func pressClick() { session?.clicked = true }
+
+    public func releaseClick() -> [Output] {
+        guard let s = session, s.clicked, case .undecided = s.phase, let spot = tapSpot(s.start) else { return [] }
         session = nil
-        awaitingLift = true
+        awaitingLift = true // sollevare il dito non deve contare come un secondo tocco
+        return [.tap(spot.zone, spot.side), .ended]
     }
 
     public func touches(_ touches: [Touch], at time: Double) -> [Output] {
@@ -163,9 +167,9 @@ public final class GestureEngine {
         session = nil
         switch s.phase {
         case .undecided:
-            if lifted, s.touchBeganWithCommand, time - s.startTime <= Self.tapMaxDuration,
-               let zone = tapZone(s.start) {
-                return [.tap(zone), .ended]
+            let quick = lifted && s.touchBeganWithCommand && time - s.startTime <= Self.tapMaxDuration
+            if s.clicked || quick, let spot = tapSpot(s.start) {
+                return [.tap(spot.zone, spot.side), .ended]
             }
         case .draw where isDeliberate(s.points):
             return [.stroke(s.points), .ended]
@@ -176,20 +180,24 @@ public final class GestureEngine {
 
     /// Negli angoli decide la direzione: in verticale vince il lato, in orizzontale il bordo.
     private func decide(from a: PadPoint, to b: PadPoint) -> Phase {
-        let d = PadPoint(b.physical.x - a.physical.x, b.physical.y - a.physical.y)
-        if abs(d.y) > abs(d.x) {
+        let dx = abs(b.physical.x - a.physical.x), dy = abs(b.physical.y - a.physical.y)
+        if dy > dx {
             if a.x >= 1 - sideWidth { return .slider(.right) }
             if a.x <= sideWidth { return .slider(.left) }
-        } else {
-            if a.y >= 1 - edgeHeight { return .media(anchor: a.x) }
-            if a.y <= edgeHeight { return .utility(fired: false) }
         }
-        return .draw
+        guard let zone = tapSpot(a)?.zone else { return .draw }
+        // Appoggiando il dito sul bordo il punto letto scivola in verticale:
+        // si aspetta che lo scorrimento sia chiaro invece di scartarlo subito.
+        if dx >= Self.moveThreshold, dx > dy * 0.7 {
+            return zone == .top ? .media(anchor: a.x) : .utility(fired: false)
+        }
+        return dy >= Self.bandEscape ? .draw : .undecided
     }
 
-    private func tapZone(_ p: PadPoint) -> Zone? {
-        if p.y >= 1 - edgeHeight { return .top }
-        if p.y <= edgeHeight { return .bottom }
+    private func tapSpot(_ p: PadPoint) -> (zone: Zone, side: Direction?)? {
+        let side: Direction? = p.x < 1.0 / 3 ? .left : p.x > 2.0 / 3 ? .right : nil
+        if p.y >= 1 - edgeHeight { return (.top, side) }
+        if p.y <= edgeHeight { return (.bottom, side) }
         return nil
     }
 

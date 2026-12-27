@@ -5,6 +5,7 @@ import ServiceManagement
 final class AppModel: ObservableObject {
     @Published var settings: Settings { didSet { if settings != oldValue { save(); apply() } } }
     @Published var fingers: [Touch] = []
+    @Published var lastAction: String?
     @Published var trusted = AXIsProcessTrusted()
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     var settingsVisible = false
@@ -32,12 +33,12 @@ final class AppModel: ObservableObject {
         }
         tap.onInterrupt = { [weak self] in self.map { $0.handle($0.engine.interrupt()) } }
         tap.onClick = { [weak self] in
-            guard let self, let zone = self.engine.clickZone else { return nil }
-            let action = self.tapAction(zone)
-            guard action != .none else { return nil }
-            self.engine.consumeClick()
-            return { self.perform(action); self.hud.hide() }
+            guard let self, let spot = self.engine.clickSpot,
+                  self.tapAction(spot.zone, spot.side) != .none else { return false }
+            self.engine.pressClick()
+            return true
         }
+        tap.onClickReleased = { [weak self] in self.map { $0.handle($0.engine.releaseClick()) } }
         TrackpadMonitor.onTouches = { [weak self] touches, time in
             guard let self else { return }
             if self.settingsVisible { self.fingers = touches }
@@ -107,8 +108,8 @@ final class AppModel: ObservableObject {
             case .adjust(let zone, let delta): adjust(zone, delta)
             case .step(let d): perform(d == .right ? settings.topRight : settings.topLeft)
             case .swipe(let d): perform(d == .right ? settings.bottomRight : settings.bottomLeft)
-            case .tap(let zone):
-                let action = tapAction(zone)
+            case .tap(let zone, let side):
+                let action = tapAction(zone, side)
                 guard action != .none else { continue }
                 tap.swallowTapClick()
                 perform(action)
@@ -130,7 +131,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func tapAction(_ zone: Zone) -> Action { zone == .top ? settings.topTap : settings.bottomTap }
+    private func tapAction(_ zone: Zone, _ side: Direction?) -> Action {
+        switch side {
+        case .left: zone == .top ? settings.topLeft : settings.bottomLeft
+        case .right: zone == .top ? settings.topRight : settings.bottomRight
+        case nil: zone == .top ? settings.topTap : settings.bottomTap
+        }
+    }
 
     private func target(_ zone: Zone) -> SliderTarget { zone == .left ? settings.left : settings.right }
 
@@ -151,6 +158,7 @@ final class AppModel: ObservableObject {
     }
 
     private func perform(_ action: Action) {
+        lastAction = action.title
         switch action {
         case .none: return
         case .screenshotArea, .screenshotFull, .screenshotToolbar, .screenshotAreaToClipboard, .lockScreen:

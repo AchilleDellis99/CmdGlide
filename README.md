@@ -8,10 +8,10 @@ App per la barra dei menu di macOS: tieni premuto **⌘** e il trackpad diventa 
 |---|---|---|
 | Lato destro | su / giù | Volume |
 | Lato sinistro | su / giù | Luminosità dello schermo integrato |
-| Bordo in alto | destra / sinistra | Manda avanti / indietro il video |
-| Bordo in alto | tocco o clic | Play / Pausa |
-| Bordo in basso | tocco o clic | Screenshot di un'area |
-| Bordo in basso | destra / sinistra | Screenshot intero / Mission Control |
+| Bordo in alto | scorri o fai clic a destra / sinistra | Manda avanti / indietro il video |
+| Bordo in alto | tocco o clic al centro | Play / Pausa |
+| Bordo in basso | tocco o clic al centro | Screenshot di un'area |
+| Bordo in basso | scorri o fai clic a destra / sinistra | Screenshot intero / Mission Control |
 | Centro | disegna ○ | Copia un'area negli appunti |
 | Centro | disegna □ | Mostra la scrivania |
 | Centro | disegna Z | Blocca lo schermo |

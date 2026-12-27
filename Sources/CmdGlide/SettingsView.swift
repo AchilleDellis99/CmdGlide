@@ -50,16 +50,18 @@ private struct PadTab: View {
         let s = model.settings
         let side = pad.width * s.sideWidth, edge = pad.height * s.edgeHeight
         VStack(spacing: 14) {
-            Text("Tieni premuto ⌘ e muovi un dito. Il punto mostra dove stai toccando.").foregroundStyle(.secondary)
+            Text(model.lastAction.map { "Ultima azione: \($0)" }
+                 ?? "Con ⌘ premuto, scorri o fai clic nelle zone. Il punto mostra dove stai toccando.")
+                .foregroundStyle(.secondary)
             ZStack {
                 RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.background.secondary)
                 VStack(spacing: 0) {
                     band("Alto", [("Sinistra", $model.settings.topLeft, "arrow.left"),
-                                  ("Tocco o clic", $model.settings.topTap, "hand.tap"),
+                                  ("Centro", $model.settings.topTap, "hand.tap"),
                                   ("Destra", $model.settings.topRight, "arrow.right")]).frame(height: edge)
                     Spacer(minLength: 0)
                     band("Basso", [("Sinistra", $model.settings.bottomLeft, "arrow.left"),
-                                   ("Tocco o clic", $model.settings.bottomTap, "hand.tap"),
+                                   ("Centro", $model.settings.bottomTap, "hand.tap"),
                                    ("Destra", $model.settings.bottomRight, "arrow.right")]).frame(height: edge)
                 }
                 .padding(.horizontal, side)

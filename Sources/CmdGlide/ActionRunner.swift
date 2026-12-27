@@ -73,8 +73,8 @@ enum ActionRunner {
         case .screenshotToolbar: key("cmd+shift+5")
         case .screenshotAreaToClipboard: key("cmd+ctrl+shift+4")
         case .lockScreen: key("cmd+ctrl+q")
-        case .missionControl: launch(missionControl, [])
-        case .showDesktop: launch(missionControl, ["1"])
+        case .missionControl: missionControl([])
+        case .showDesktop: missionControl(["1"])
         case .openApp(let path):
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: .init())
         case .openURL(let text):
@@ -84,8 +84,16 @@ enum ActionRunner {
         }
     }
 
-    private static let missionControl =
-        "/System/Applications/Mission Control.app/Contents/MacOS/Mission Control"
+    /// Va aperta da LaunchServices: macOS uccide le app di sistema avviate come processi figli.
+    private static func missionControl(_ arguments: [String]) {
+        let config = NSWorkspace.OpenConfiguration()
+        config.arguments = arguments
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(
+            at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"), configuration: config) { _, error in
+                if let error { NSLog("CmdGlide: Mission Control: %@", "\(error)") }
+            }
+    }
 
     private static func launch(_ path: String, _ arguments: [String]) {
         let p = Process()
@@ -109,7 +117,9 @@ enum ActionRunner {
         }
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: source, virtualKey: combo.keyCode, keyDown: down)
-            e?.flags = flags // esplicito: ⌘ è ancora premuto fisicamente
+            // Le frecce vere portano anche questi flag, e alcune app li controllano.
+            if (123...126).contains(combo.keyCode) { e?.flags = flags.union([.maskNumericPad, .maskSecondaryFn]) }
+            else { e?.flags = flags } // esplicito: ⌘ è ancora premuto fisicamente
             e?.post(tap: .cghidEventTap)
         }
     }
