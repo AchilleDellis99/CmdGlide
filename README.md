@@ -1,67 +1,85 @@
 # CmdGlide
 
-App per la barra dei menu di macOS: tieni premuto **⌘** e il trackpad diventa un telecomando.
+Hold **Command** and conduct your Mac from the trackpad. Tailcoat not included.
 
-![Mappa delle zone del trackpad](docs/trackpad.png)
+**[Download the latest DMG](https://github.com/AchilleDellis99/CmdGlide/releases/latest)** (macOS 14 or later, Apple Silicon and Intel)
 
-| Dove | Gesto con ⌘ premuto | Azione iniziale |
+![Map of the trackpad zones in CmdGlide's settings](docs/trackpad.png)
+
+## Gestures
+
+Hold Command, then:
+
+| Where | Gesture | Default action |
 |---|---|---|
-| Lato destro | su / giù | Volume |
-| Lato sinistro | su / giù | Luminosità dello schermo integrato |
-| Bordo in alto | scorri o fai clic a destra / sinistra | Manda avanti / indietro il video |
-| Bordo in alto | tocco o clic al centro | Play / Pausa |
-| Bordo in basso | tocco o clic al centro | Screenshot di un'area |
-| Bordo in basso | scorri o fai clic a destra / sinistra | Screenshot intero / Mission Control |
-| Centro | disegna ○ | Copia un'area negli appunti |
-| Centro | disegna □ | Mostra la scrivania |
-| Centro | disegna Z | Blocca lo schermo |
+| Right edge | slide up / down | Volume |
+| Left edge | slide up / down | Brightness of the built-in display |
+| Top edge | slide, tap or click right / left | Skip forward / back in a video |
+| Top edge | tap or click in the middle | Play / pause |
+| Bottom edge | slide, tap or click right / left | Full screenshot / Mission Control |
+| Bottom edge | tap or click in the middle | Screenshot of an area |
+| Center | draw a circle | Copy an area of the screen to the clipboard |
+| Center | draw a square | Show the desktop |
+| Center | draw a Z | Lock the screen |
 
-Tutto si cambia nelle impostazioni. Puoi anche disegnare forme nuove e collegarle a un'app,
-un link, un comando rapido o una combinazione di tasti.
+You can change every action in the settings. You can also draw your own shapes and link them to an app,
+a URL, a shortcut from the Shortcuts app or a key combination.
 
-Le forme non devono essere perfette. Se una non viene riconosciuta, apri **Forme** nelle impostazioni,
-disegnala di nuovo e scegli da **Era…** quella giusta: CmdGlide impara il tuo tratto.
+Your squares can look like potatoes. If CmdGlide still gets one wrong, open **Forme** (Shapes) in the settings,
+draw it again and pick the right shape from **Era…** (It was…). It learns how you draw.
 
-## Installazione
+The app's interface is currently in Italian.
 
-Serve macOS 14 o successivo, su Mac Apple Silicon o Intel.
+## Install
 
-1. Scarica il DMG dall'[ultima release](https://github.com/AchilleDellis99/CmdGlide/releases/latest), aprilo e trascina CmdGlide in Applicazioni.
-2. Apri CmdGlide. L'app non è autenticata da Apple, quindi macOS la blocca: vai in
-   Impostazioni di Sistema → Privacy e sicurezza e premi **Apri comunque**.
-3. Concedi il permesso **Accessibilità** quando l'app lo chiede.
+1. Download the DMG from the [latest release](https://github.com/AchilleDellis99/CmdGlide/releases/latest),
+   open it and drag CmdGlide to Applications.
+2. Open CmdGlide. macOS will block it the first time: see below.
+3. Click **Concedi…** (Grant) and turn on CmdGlide under
+   **System Settings > Privacy & Security > Accessibility**. The app needs this to detect the Command key
+   and to hold the cursor still during a gesture.
 
-### Compilarla da sé
+### macOS says it can't open the app
 
-Serve Xcode 26 o successivo. `./scripts/make-dmg.sh` crea il DMG, questo comando solo l'app:
+CmdGlide is not notarized by Apple, so macOS blocks it on first launch. To open it anyway:
+
+1. Try to open CmdGlide once, then close the warning.
+2. Go to **System Settings > Privacy & Security** and scroll down to the message about CmdGlide.
+3. Click **Open Anyway** and confirm.
+
+You only need to do this once per version. If you would rather not, you can build the app from source.
+
+### Gestures stopped working after an update
+
+macOS may treat a new version as a different app. In **Privacy & Security > Accessibility**, remove CmdGlide
+with the minus button, then add it again.
+
+## Good to know
+
+- Skipping in a video presses the left and right arrow keys, so the video must be in the active window.
+- Command-clicks on the top and bottom edges run that zone's action. To Command-click a link, use the rest of
+  the trackpad, or set that zone to **Nessuna azione** (No action).
+- Pressing another key or adding a second finger cancels the gesture, so Command-C and friends work as usual.
+- Screenshots use the standard macOS shortcuts.
+- Finger positions and brightness come from private Apple frameworks (`MultitouchSupport`, `DisplayServices`).
+  A macOS update could break them, and the app can't be on the Mac App Store.
+- CmdGlide makes no network connections and does not record what you type.
+
+## Build from source
+
+Requires Xcode 26 or later.
 
 ```bash
-./scripts/build-app.sh
-```
-
-Sposta `dist/CmdGlide.app` in Applicazioni, aprila e concedi il permesso **Accessibilità**
-(Impostazioni di Sistema → Privacy e sicurezza → Accessibilità).
-
-Senza un certificato, macOS considera ogni ricompilazione un'app nuova: se i gesti smettono di
-funzionare, rimuovi CmdGlide dall'elenco Accessibilità e aggiungila di nuovo. Per evitarlo, firma con
-`CODESIGN_IDENTITY="Apple Development: …" ./scripts/build-app.sh`.
-
-## Da sapere
-
-- Avanti e indietro premono le frecce → e ← nell'app in primo piano: il video deve essere attivo.
-- Le schermate usano le scorciatoie standard di macOS (⌘⇧3, ⌘⇧4, ⌘⇧5).
-- Posizione delle dita e luminosità passano da framework privati di Apple (`MultitouchSupport`,
-  `DisplayServices`): l'app non può stare sul Mac App Store e un aggiornamento di macOS può romperla.
-- Con ⌘ premuto, i clic sui bordi in alto e in basso eseguono l'azione della zona. Per aprire un link con
-  ⌘-clic usa il resto del trackpad, oppure imposta “Nessuna azione” su quel bordo.
-- Se premi un altro tasto, fai clic altrove o appoggi un secondo dito, il gesto si annulla. ⌘C e simili non cambiano.
-- CmdGlide non usa la rete e non registra ciò che scrivi.
-
-## Sviluppo
-
-```bash
+./scripts/build-app.sh   # dist/CmdGlide.app
+./scripts/make-dmg.sh    # dist/CmdGlide-<version>.dmg
 swift test
 ```
 
-`CmdGlideCore` contiene la logica dei gesti e il riconoscimento delle forme, senza dipendenze dal sistema.
-`CmdGlide` contiene lettura del trackpad, azioni e interfaccia.
+To keep the Accessibility permission across builds, sign with your own certificate:
+
+```bash
+CODESIGN_IDENTITY="Apple Development: ..." ./scripts/build-app.sh
+```
+
+`CmdGlideCore` holds the gesture logic and shape recognition, with no system dependencies.
+`CmdGlide` holds trackpad input, actions and the interface.
