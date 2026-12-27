@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 /// `swift run CmdGlide --snapshot <cartella>`: immagini dell'interfaccia per controlli e README.
 enum Snapshot {
     static func write(to dir: URL, model: AppModel) {
+        model.lastStroke = LastStroke(points: [PadPoint(0.3, 0.8), PadPoint(0.68, 0.76), PadPoint(0.36, 0.25), PadPoint(0.75, 0.2)], shapeID: nil)
         for (i, name) in ["trackpad", "forme", "generali"].enumerated() {
             render(SettingsView(model: model, tab: i).background(Color(nsColor: .windowBackgroundColor)), dir, name)
         }

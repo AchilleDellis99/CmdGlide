@@ -18,8 +18,15 @@ public struct ShapeGesture: Codable, Identifiable, Equatable, Sendable {
     public var name: String
     public var points: [PadPoint]
     public var action: Action
+    /// Disegni fatti a mano dall'utente. Opzionale per leggere le impostazioni salvate prima.
+    public var samples: [[PadPoint]]?
     public init(id: String = UUID().uuidString, name: String, points: [PadPoint], action: Action) {
         self.id = id; self.name = name; self.points = points; self.action = action
+    }
+
+    public static let maxSamples = 8
+    public mutating func learn(_ stroke: [PadPoint]) {
+        samples = Array(((samples ?? []) + [stroke]).suffix(Self.maxSamples))
     }
 }
 
@@ -38,6 +45,12 @@ public struct Settings: Codable, Equatable, Sendable {
     public var edgeHeight = 0.18
     public var shapes = Settings.defaultShapes
     public init() {}
+
+    public var recognizer: ShapeRecognizer {
+        ShapeRecognizer(templates: shapes.flatMap { s in
+            ([s.points] + (s.samples ?? [])).compactMap { .init(id: s.id, points: $0) }
+        })
+    }
 
     public static let defaultShapes: [ShapeGesture] = [
         ShapeGesture(id: "circle", name: "Cerchio", points: (0...48).map {

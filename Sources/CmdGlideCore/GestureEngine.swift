@@ -9,7 +9,8 @@ public final class GestureEngine {
         case engaged(Zone)              // da qui il cursore va bloccato
         case adjust(Zone, Double)       // bordo sinistro/destro: frazione dell'altezza percorsa
         case step(Direction)            // bordo superiore: uno scatto
-        case swipe(Direction)           // bordo inferiore: una volta per gesto
+        case swipe(Direction)           // bordo inferiore: una volta, quando si solleva il dito
+        case abandoned(Zone)            // era una forma iniziata sul bordo: annulla gli effetti
         case tap(Zone, Direction?)      // bordo alto/basso: terzo sinistro, centro (nil) o destro
         case drawing([PadPoint])        // tratto in corso
         case stroke([PadPoint])         // tratto finito, da riconoscere
@@ -25,11 +26,12 @@ public final class GestureEngine {
     static let bandEscape = 0.2         // spostamento verticale che trasforma un bordo in disegno
     static let tapMaxDuration = 0.35
     static let commandSettle = 0.08     // evita scatti durante ⌘C, ⌘V...
-    static let minStrokeLength = 0.5
+    static let minStrokeLength = 0.4
+    static let strayDepth = 0.2         // quanto si esce da una zona prima di considerarla un disegno
     static let straightness = 0.9       // oltre: è solo il cursore che si sposta
 
     private enum Phase {
-        case undecided, slider(Zone), media(anchor: Double), utility(fired: Bool), draw
+        case undecided, slider(Zone), media(anchor: Double), utility, draw
     }
     private struct Session {
         var id: Int32
@@ -125,9 +127,13 @@ public final class GestureEngine {
             default: break
             }
         }
+        if let zone = strayed(s.phase, at: p), isDeliberate(s.points) {
+            s.phase = .draw
+            out.append(.abandoned(zone))
+        }
 
         switch s.phase {
-        case .undecided: break
+        case .undecided, .utility: break
         case .slider(let zone):
             let dy = p.y - s.last.y
             if dy != 0 { out.append(.adjust(zone, dy)) }
@@ -138,12 +144,6 @@ public final class GestureEngine {
                 out.append(.step(forward ? .right : .left))
             }
             s.phase = .media(anchor: anchor)
-        case .utility(let fired):
-            let dx = p.x - s.start.x
-            if !fired, abs(dx) >= Self.swipeDistance {
-                out.append(.swipe(dx > 0 ? .right : .left))
-                s.phase = .utility(fired: true)
-            }
         case .draw:
             if isDeliberate(s.points) { out.append(.drawing(s.points)) }
         }
@@ -171,6 +171,9 @@ public final class GestureEngine {
             if s.clicked || quick, let spot = tapSpot(s.start) {
                 return [.tap(spot.zone, spot.side), .ended]
             }
+        case .utility:
+            let dx = s.last.x - s.start.x
+            if abs(dx) >= Self.swipeDistance { return [.swipe(dx > 0 ? .right : .left), .ended] }
         case .draw where isDeliberate(s.points):
             return [.stroke(s.points), .ended]
         default: break
@@ -189,7 +192,7 @@ public final class GestureEngine {
         // Appoggiando il dito sul bordo il punto letto scivola in verticale:
         // si aspetta che lo scorrimento sia chiaro invece di scartarlo subito.
         if dx >= Self.moveThreshold, dx > dy * 0.7 {
-            return zone == .top ? .media(anchor: a.x) : .utility(fired: false)
+            return zone == .top ? .media(anchor: a.x) : .utility
         }
         return dy >= Self.bandEscape ? .draw : .undecided
     }
@@ -199,6 +202,16 @@ public final class GestureEngine {
         if p.y >= 1 - edgeHeight { return (.top, side) }
         if p.y <= edgeHeight { return (.bottom, side) }
         return nil
+    }
+
+    private func strayed(_ phase: Phase, at p: PadPoint) -> Zone? {
+        switch phase {
+        case .slider(.right) where p.x < 1 - sideWidth - Self.strayDepth: .right
+        case .slider(.left) where p.x > sideWidth + Self.strayDepth: .left
+        case .media where p.y < 1 - edgeHeight - Self.strayDepth: .top
+        case .utility where p.y > edgeHeight + Self.strayDepth: .bottom
+        default: nil
+        }
     }
 
     private func isDeliberate(_ points: [PadPoint]) -> Bool {

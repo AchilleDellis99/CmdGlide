@@ -2,10 +2,16 @@ import AppKit
 import CmdGlideCore
 import ServiceManagement
 
+struct LastStroke {
+    let points: [PadPoint]
+    let shapeID: String?
+}
+
 final class AppModel: ObservableObject {
     @Published var settings: Settings { didSet { if settings != oldValue { save(); apply() } } }
     @Published var fingers: [Touch] = []
     @Published var lastAction: String?
+    @Published var lastStroke: LastStroke?
     @Published var trusted = AXIsProcessTrusted()
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     var settingsVisible = false
@@ -16,6 +22,8 @@ final class AppModel: ObservableObject {
     private let hud = HUD()
     private var recognizer = ShapeRecognizer(templates: [])
     private var level: Double?
+    private var initialLevel: Double?
+    private var netSteps = 0
     private var drawingShown = false
     private var permissionTimer: Timer?
     private static let key = "settings"
@@ -88,7 +96,7 @@ final class AppModel: ObservableObject {
     private func apply() {
         engine.sideWidth = settings.sideWidth
         engine.edgeHeight = settings.edgeHeight
-        recognizer.templates = settings.shapes.compactMap { .init(id: $0.id, points: $0.points) }
+        recognizer = settings.recognizer
     }
 
     // MARK: - Dai gesti alle azioni
@@ -104,9 +112,14 @@ final class AppModel: ObservableObject {
                         hud.show(.message(symbol: "exclamationmark.triangle", text: "Non regolabile su questo dispositivo"))
                     }
                 }
+                initialLevel = level
+                netSteps = 0
                 tap.freezeCursor()
             case .adjust(let zone, let delta): adjust(zone, delta)
-            case .step(let d): perform(d == .right ? settings.topRight : settings.topLeft)
+            case .step(let d):
+                netSteps += d == .right ? 1 : -1
+                perform(d == .right ? settings.topRight : settings.topLeft)
+            case .abandoned(let zone): undo(zone)
             case .swipe(let d): perform(d == .right ? settings.bottomRight : settings.bottomLeft)
             case .tap(let zone, let side):
                 let action = tapAction(zone, side)
@@ -118,9 +131,15 @@ final class AppModel: ObservableObject {
                 hud.show(.drawing(points))
             case .stroke(let points):
                 drawingShown = false
-                if let match = recognizer.recognize(points),
-                   let shape = settings.shapes.first(where: { $0.id == match.id }) {
-                    perform(shape.action)
+                let match = recognizer.recognize(points)
+                lastStroke = LastStroke(points: points, shapeID: match?.id)
+                if let shape = settings.shapes.first(where: { $0.id == match?.id }) {
+                    // Con le impostazioni davanti si prova soltanto: la Z non deve bloccare lo schermo.
+                    if settingsVisible, NSApp.isActive {
+                        hud.show(.message(symbol: "checkmark", text: shape.name))
+                    } else {
+                        perform(shape.action)
+                    }
                 } else {
                     hud.show(.message(symbol: "questionmark", text: "Forma non riconosciuta"))
                 }
@@ -136,6 +155,25 @@ final class AppModel: ObservableObject {
         case .left: zone == .top ? settings.topLeft : settings.bottomLeft
         case .right: zone == .top ? settings.topRight : settings.bottomRight
         case nil: zone == .top ? settings.topTap : settings.bottomTap
+        }
+    }
+
+    func teach(_ stroke: LastStroke, as id: String) {
+        guard let i = settings.shapes.firstIndex(where: { $0.id == id }) else { return }
+        settings.shapes[i].learn(stroke.points)
+        lastStroke = nil
+    }
+
+    /// Una forma iniziata sul bordo ha già mosso volume, luminosità o video: si torna indietro.
+    private func undo(_ zone: Zone) {
+        switch zone {
+        case .left, .right:
+            guard let initialLevel else { return }
+            if target(zone) == .volume { Volume.level = initialLevel }
+            if target(zone) == .brightness { Brightness.level = initialLevel }
+        case .top where settings.topLeft == .seekBackward && settings.topRight == .seekForward:
+            for _ in 0..<abs(netSteps) { ActionRunner.run(netSteps > 0 ? .seekBackward : .seekForward) }
+        default: break
         }
     }
 

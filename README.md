@@ -19,6 +19,9 @@ App per la barra dei menu di macOS: tieni premuto **⌘** e il trackpad diventa 
 Tutto si cambia nelle impostazioni. Puoi anche disegnare forme nuove e collegarle a un'app,
 un link, un comando rapido o una combinazione di tasti.
 
+Le forme non devono essere perfette. Se una non viene riconosciuta, apri **Forme** nelle impostazioni,
+disegnala di nuovo e scegli da **Era…** quella giusta: CmdGlide impara il tuo tratto.
+
 ## Installazione
 
 Serve macOS 14 o successivo e Xcode 26 o successivo.

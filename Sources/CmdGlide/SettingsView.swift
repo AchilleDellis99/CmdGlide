@@ -191,17 +191,28 @@ private struct ShapesTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Tieni premuto ⌘ e disegna al centro del trackpad, in un tratto solo.").foregroundStyle(.secondary)
+                Text("Con ⌘ premuto, disegna in un tratto solo. Con questa finestra davanti è una prova: l’azione non parte.")
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button { adding = true } label: { Label("Nuova forma", systemImage: "plus") }
             }
+            if let stroke = model.lastStroke { lastStroke(stroke) }
             List {
                 ForEach($model.settings.shapes) { $shape in
                     HStack(spacing: 16) {
                         StrokeShape(points: shape.points)
                             .stroke(Color.glide, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                             .frame(width: 80, height: 50)
-                        TextField("Nome", text: $shape.name).textFieldStyle(.plain).font(.headline)
+                        VStack(alignment: .leading, spacing: 2) {
+                            TextField("Nome", text: $shape.name).textFieldStyle(.plain).font(.headline)
+                            if let n = shape.samples?.count, n > 0 {
+                                HStack(spacing: 6) {
+                                    Text(n == 1 ? "1 esempio tuo" : "\(n) esempi tuoi").foregroundStyle(.secondary)
+                                    Button("Dimentica") { shape.samples = nil }.buttonStyle(.link)
+                                }
+                                .font(.caption)
+                            }
+                        }
                         Spacer()
                         ActionPicker(action: $shape.action).frame(width: 220)
                         Button(role: .destructive) {
@@ -218,6 +229,27 @@ private struct ShapesTab: View {
         .padding(8)
         .sheet(isPresented: $adding) { NewShapeSheet(model: model) }
     }
+
+    private func lastStroke(_ stroke: LastStroke) -> some View {
+        let name = model.settings.shapes.first { $0.id == stroke.shapeID }?.name
+        return HStack(spacing: 16) {
+            StrokeShape(points: stroke.points)
+                .stroke(Color.glide, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                .frame(width: 80, height: 50)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name.map { "Riconosciuto: \($0)" } ?? "Non riconosciuto").font(.headline)
+                Text("Se ha sbagliato, scegli la forma giusta: impara il tuo modo di disegnarla.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Menu("Era…") {
+                ForEach(model.settings.shapes) { s in Button(s.name) { model.teach(stroke, as: s.id) } }
+            }
+            .fixedSize()
+        }
+        .padding(12)
+        .background(Color.glide.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+    }
 }
 
 private struct NewShapeSheet: View {
@@ -230,8 +262,7 @@ private struct NewShapeSheet: View {
 
     private var tooShort: Bool { ShapeRecognizer.Template(id: "", points: points) == nil }
     private var conflict: String? {
-        let r = ShapeRecognizer(templates: model.settings.shapes.compactMap { .init(id: $0.id, points: $0.points) })
-        return r.recognize(points).flatMap { m in model.settings.shapes.first { $0.id == m.id }?.name }
+        return model.settings.recognizer.recognize(points).flatMap { m in model.settings.shapes.first { $0.id == m.id }?.name }
     }
 
     var body: some View {

@@ -156,6 +156,15 @@ final class EngineTests: XCTestCase {
         }
         guard case .stroke = e.command(down: false, at: 1).first else { return XCTFail("nessun tratto") }
     }
+    func testShapeStartedOnTheEdgeBecomesADrawing() {
+        let corners = [PadPoint(0.3, 0.9), PadPoint(0.7, 0.9), PadPoint(0.3, 0.3), PadPoint(0.7, 0.3)]
+        let out = run(trace(corners))
+        XCTAssertTrue(out.contains(.abandoned(.top)))
+        guard case .stroke(let points) = out[out.count - 2] else { return XCTFail("nessun tratto") }
+        XCTAssertEqual(Settings().recognizer.recognize(points)?.id, "zeta")
+        let square = [PadPoint(0.3, 0.1), PadPoint(0.7, 0.1), PadPoint(0.7, 0.7), PadPoint(0.3, 0.7), PadPoint(0.3, 0.1)]
+        XCTAssertFalse(run(trace(square)).contains { if case .swipe = $0 { return true }; return false })
+    }
     func testDecodeRawFrames() {
         var raw = [UInt8](repeating: 0, count: Touch.stride * 2)
         raw.withUnsafeMutableBytes { b in
@@ -205,6 +214,67 @@ final class ShapeTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(hits, 95, id)
         }
     }
+    /// Come si disegna davvero sul trackpad: vertici fuori posto, angoli tondi, figura inclinata,
+    /// chiusa male (aperta o oltre l'inizio) e con un piccolo gancio quando il dito si appoggia.
+    private func sloppy(_ corners: [PadPoint], closed: Bool, _ rng: inout Seeded) -> [PadPoint] {
+        var c = corners
+        if closed {
+            c.removeLast()
+            let k = Int.random(in: 0..<c.count, using: &rng)
+            c = Array(c[k...] + c[..<k])
+            if Bool.random(using: &rng) { c.reverse() }
+        }
+        let jitter = c.count > 10 ? 0.012 : 0.06
+        c = c.map { PadPoint($0.x + .random(in: -jitter...jitter, using: &rng) / PadPoint.aspect,
+                             $0.y + .random(in: -jitter...jitter, using: &rng)) }
+        if closed { c.append(c[0]) }
+        var path = trace(c, steps: c.count > 10 ? 3 : 30)
+        if closed {
+            let n = Int(Double(path.count) * .random(in: -0.12...0.12, using: &rng))
+            path = n < 0 ? Array(path.dropLast(-n)) : path + path[1..<(n + 1)]
+        }
+        let r = Int.random(in: 2...8, using: &rng) // angoli tondi
+        path = path.indices.map { i in
+            let w = path[max(0, i - r)...min(path.count - 1, i + r)]
+            return PadPoint(w.map(\.x).reduce(0, +) / Double(w.count), w.map(\.y).reduce(0, +) / Double(w.count))
+        }
+        path.insert(PadPoint(path[0].x + .random(in: -0.02...0.02, using: &rng),
+                             path[0].y + .random(in: -0.03...0.03, using: &rng)), at: 0)
+        let a = Double.random(in: -0.35...0.35, using: &rng)
+        let sx = Double.random(in: 0.45...1.2, using: &rng), sy = sx * .random(in: 0.65...1.5, using: &rng)
+        return path.map { p in
+            let x = (p.x - 0.5) * PadPoint.aspect * sx, y = (p.y - 0.5) * sy
+            return PadPoint(0.5 + (x * cos(a) - y * sin(a)) / PadPoint.aspect, 0.5 + x * sin(a) + y * cos(a))
+        }
+    }
+
+    func testSloppyShapes() {
+        var rng = Seeded(s: 7)
+        for shape in Settings.defaultShapes {
+            var tally: [String: Int] = [:], scores: [Double] = []
+            for _ in 0..<150 {
+                let stroke = sloppy(shape.points, closed: shape.id != "zeta", &rng)
+                tally[recognizer.recognize(stroke)?.id ?? "-", default: 0] += 1
+                scores.append(recognizer.ranked(stroke).first?.score ?? 0)
+            }
+            scores.sort()
+            print("storto \(shape.id): \(tally), punteggio 5%: \(scores[7]), mediano: \(scores[75])")
+            XCTAssertGreaterThanOrEqual(tally[shape.id] ?? 0, 135, shape.id)
+        }
+    }
+
+    func testRandomScribblesAreMostlyRejected() {
+        var rng = Seeded(s: 99)
+        var accepted = 0, scores: [Double] = []
+        for _ in 0..<100 {
+            let c = (0..<7).map { _ in PadPoint(.random(in: 0.2...0.8, using: &rng), .random(in: 0.2...0.8, using: &rng)) }
+            if recognizer.recognize(trace(c)) != nil { accepted += 1 }
+            scores.append(recognizer.ranked(trace(c)).first?.score ?? 0)
+        }
+        print("scarabocchi accettati: \(accepted)/100, punteggi più alti: \(scores.sorted().suffix(5))")
+        XCTAssertLessThanOrEqual(accepted, 10)
+    }
+
     func testOtherShapesAreRejected() {
         let n = trace([PadPoint(0.3, 0.2), PadPoint(0.3, 0.8), PadPoint(0.7, 0.2), PadPoint(0.7, 0.8)])
         let v = trace([PadPoint(0.3, 0.8), PadPoint(0.5, 0.2), PadPoint(0.7, 0.8)])
@@ -214,6 +284,20 @@ final class ShapeTests: XCTestCase {
         }
         let triangle = trace([PadPoint(0.5, 0.8), PadPoint(0.75, 0.2), PadPoint(0.25, 0.2), PadPoint(0.5, 0.8)])
         XCTAssertNil(recognizer.recognize(triangle), "triangolo: \(recognizer.ranked(triangle))")
+    }
+    func testLearningAnUnusualStroke() {
+        var s = Settings()
+        // Una "zeta" così schiacciata e arrotondata da sembrare un'onda.
+        let odd = trace([PadPoint(0.3, 0.6), PadPoint(0.5, 0.75), PadPoint(0.6, 0.6), PadPoint(0.4, 0.35), PadPoint(0.5, 0.2), PadPoint(0.8, 0.35)])
+        XCTAssertNil(s.recognizer.recognize(odd))
+        s.shapes[2].learn(odd)
+        XCTAssertEqual(s.recognizer.recognize(odd)?.id, "zeta")
+        for _ in 0..<20 { s.shapes[2].learn(odd) }
+        XCTAssertEqual(s.shapes[2].samples?.count, ShapeGesture.maxSamples)
+    }
+    func testOldSettingsStillLoad() throws {
+        let old = #"{"id":"a","name":"A","points":[{"x":0,"y":0}],"action":{"none":{}}}"#
+        XCTAssertNil(try JSONDecoder().decode(ShapeGesture.self, from: Data(old.utf8)).samples)
     }
     func testSettingsRoundTripAndCombo() throws {
         var s = Settings()
