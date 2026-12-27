@@ -61,6 +61,27 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(run([PadPoint(0.5, 0.05), PadPoint(0.5, 0.05)]).contains(.tap(.bottom)))
         XCTAssertEqual(run([PadPoint(0.5, 0.5), PadPoint(0.5, 0.5)]), [.ended])
     }
+    func testPressedClickCountsOnceAndCanRepeat() {
+        let e = GestureEngine()
+        _ = e.command(down: true, at: 0)
+        for t in [0.2, 1.2] {
+            _ = e.touches([Touch(id: 1, point: PadPoint(0.5, 0.05))], at: t)
+            XCTAssertEqual(e.clickZone, .bottom)
+            e.consumeClick()
+            XCTAssertNil(e.clickZone)
+            XCTAssertEqual(e.touches([Touch(id: 1, point: PadPoint(0.5, 0.05))], at: t + 0.05), [])
+            XCTAssertEqual(e.touches([], at: t + 0.1), [], "il rilascio non deve valere come secondo tocco")
+        }
+    }
+    func testClickElsewhereIsANormalClick() {
+        let e = GestureEngine()
+        _ = e.touches([Touch(id: 1, point: PadPoint(0.5, 0.05))], at: 0)
+        XCTAssertNil(e.clickZone, "senza ⌘")
+        _ = e.touches([], at: 0.1)
+        _ = e.command(down: true, at: 0.2)
+        _ = e.touches([Touch(id: 1, point: PadPoint(0.5, 0.5))], at: 0.3)
+        XCTAssertNil(e.clickZone, "al centro")
+    }
     func testLongRestIsNotATap() {
         XCTAssertEqual(run([PadPoint(0.5, 0.95), PadPoint(0.5, 0.95)], dt: 0.3), [.ended])
     }

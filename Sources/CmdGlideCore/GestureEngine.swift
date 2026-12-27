@@ -22,7 +22,7 @@ public final class GestureEngine {
 
     static let moveThreshold = 0.05
     static let swipeDistance = 0.18
-    static let tapMaxDuration = 0.25
+    static let tapMaxDuration = 0.35
     static let commandSettle = 0.08     // evita scatti durante ⌘C, ⌘V...
     static let minStrokeLength = 0.5
     static let straightness = 0.9       // oltre: è solo il cursore che si sposta
@@ -42,6 +42,7 @@ public final class GestureEngine {
 
     private var session: Session?
     private var blocked = false
+    private var awaitingLift = false
     private var commandDownAt: Double?
     private var fingers: [Touch] = []
 
@@ -70,8 +71,24 @@ public final class GestureEngine {
         return cancel()
     }
 
+    /// Zona in cui un clic premuto ora vale come un tocco. Nil se è un normale ⌘-clic.
+    public var clickZone: Zone? {
+        guard commandDownAt != nil, !blocked, fingers.count == 1, let s = session,
+              case .undecided = s.phase else { return nil }
+        return tapZone(s.last)
+    }
+
+    /// Il clic è stato usato: il dito va sollevato prima di un nuovo gesto,
+    /// altrimenti il rilascio conterebbe come un secondo tocco.
+    public func consumeClick() {
+        session = nil
+        awaitingLift = true
+    }
+
     public func touches(_ touches: [Touch], at time: Double) -> [Output] {
         fingers = touches
+        if touches.isEmpty { awaitingLift = false }
+        guard !awaitingLift else { return [] }
         guard let commandDownAt else { return [] }
         if touches.isEmpty {
             let out = finish(at: time, lifted: true)

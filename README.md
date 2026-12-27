@@ -9,8 +9,8 @@ App per la barra dei menu di macOS: tieni premuto **⌘** e il trackpad diventa 
 | Lato destro | su / giù | Volume |
 | Lato sinistro | su / giù | Luminosità dello schermo integrato |
 | Bordo in alto | destra / sinistra | Manda avanti / indietro il video |
-| Bordo in alto | tocco | Play / Pausa |
-| Bordo in basso | tocco | Screenshot di un'area |
+| Bordo in alto | tocco o clic | Play / Pausa |
+| Bordo in basso | tocco o clic | Screenshot di un'area |
 | Bordo in basso | destra / sinistra | Screenshot intero / Mission Control |
 | Centro | disegna ○ | Copia un'area negli appunti |
 | Centro | disegna □ | Mostra la scrivania |
@@ -40,7 +40,9 @@ funzionare, rimuovi CmdGlide dall'elenco Accessibilità e aggiungila di nuovo. P
 - Le schermate usano le scorciatoie standard di macOS (⌘⇧3, ⌘⇧4, ⌘⇧5).
 - Posizione delle dita e luminosità passano da framework privati di Apple (`MultitouchSupport`,
   `DisplayServices`): l'app non può stare sul Mac App Store e un aggiornamento di macOS può romperla.
-- Se premi un altro tasto, fai clic o appoggi un secondo dito, il gesto si annulla. ⌘C e simili non cambiano.
+- Con ⌘ premuto, i clic sui bordi in alto e in basso eseguono l'azione della zona. Per aprire un link con
+  ⌘-clic usa il resto del trackpad, oppure imposta “Nessuna azione” su quel bordo.
+- Se premi un altro tasto, fai clic altrove o appoggi un secondo dito, il gesto si annulla. ⌘C e simili non cambiano.
 - CmdGlide non usa la rete e non registra ciò che scrivi.
 
 ## Sviluppo

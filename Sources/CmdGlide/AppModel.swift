@@ -31,6 +31,13 @@ final class AppModel: ObservableObject {
             self.handle(self.engine.command(down: down, at: ProcessInfo.processInfo.systemUptime))
         }
         tap.onInterrupt = { [weak self] in self.map { $0.handle($0.engine.interrupt()) } }
+        tap.onClick = { [weak self] in
+            guard let self, let zone = self.engine.clickZone else { return nil }
+            let action = self.tapAction(zone)
+            guard action != .none else { return nil }
+            self.engine.consumeClick()
+            return { self.perform(action); self.hud.hide() }
+        }
         TrackpadMonitor.onTouches = { [weak self] touches, time in
             guard let self else { return }
             if self.settingsVisible { self.fingers = touches }
@@ -101,7 +108,7 @@ final class AppModel: ObservableObject {
             case .step(let d): perform(d == .right ? settings.topRight : settings.topLeft)
             case .swipe(let d): perform(d == .right ? settings.bottomRight : settings.bottomLeft)
             case .tap(let zone):
-                let action = zone == .top ? settings.topTap : settings.bottomTap
+                let action = tapAction(zone)
                 guard action != .none else { continue }
                 tap.swallowTapClick()
                 perform(action)
@@ -122,6 +129,8 @@ final class AppModel: ObservableObject {
             }
         }
     }
+
+    private func tapAction(_ zone: Zone) -> Action { zone == .top ? settings.topTap : settings.bottomTap }
 
     private func target(_ zone: Zone) -> SliderTarget { zone == .left ? settings.left : settings.right }
 

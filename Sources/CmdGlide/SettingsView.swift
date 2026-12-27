@@ -55,11 +55,11 @@ private struct PadTab: View {
                 RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.background.secondary)
                 VStack(spacing: 0) {
                     band("Alto", [("Sinistra", $model.settings.topLeft, "arrow.left"),
-                                  ("Tocco", $model.settings.topTap, "hand.tap"),
+                                  ("Tocco o clic", $model.settings.topTap, "hand.tap"),
                                   ("Destra", $model.settings.topRight, "arrow.right")]).frame(height: edge)
                     Spacer(minLength: 0)
                     band("Basso", [("Sinistra", $model.settings.bottomLeft, "arrow.left"),
-                                   ("Tocco", $model.settings.bottomTap, "hand.tap"),
+                                   ("Tocco o clic", $model.settings.bottomTap, "hand.tap"),
                                    ("Destra", $model.settings.bottomRight, "arrow.right")]).frame(height: edge)
                 }
                 .padding(.horizontal, side)

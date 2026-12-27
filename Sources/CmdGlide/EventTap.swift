@@ -8,11 +8,14 @@ final class EventTap {
 
     var onCommand: ((Bool) -> Void)?
     var onInterrupt: (() -> Void)?
+    /// Restituisce l'azione da eseguire al rilascio, o nil se il clic va lasciato passare.
+    var onClick: (() -> (() -> Void)?)?
 
     private var tap: CFMachPort?
     private var frozenAt: CGPoint?
     private var swallowClicksUntil = 0.0
     private var swallowMouseUp = false
+    private var clickAction: (() -> Void)?
 
     var isRunning: Bool { tap != nil }
 
@@ -59,6 +62,7 @@ final class EventTap {
         case .flagsChanged:
             command(event.flags)
         case .mouseMoved, .leftMouseDragged:
+            if swallowMouseUp, type == .leftMouseDragged { return false }
             if let p = frozenAt {
                 CGWarpMouseCursorPosition(p)
                 return false
@@ -68,10 +72,17 @@ final class EventTap {
                 swallowMouseUp = true
                 return false
             }
-            swallowMouseUp = false
+            clickAction = onClick?()
+            swallowMouseUp = clickAction != nil
+            if swallowMouseUp { return false }
             onInterrupt?()
         case .leftMouseUp:
-            if swallowMouseUp { swallowMouseUp = false; return false }
+            if swallowMouseUp {
+                swallowMouseUp = false
+                // Al rilascio, così uno screenshot non parte a pulsante premuto.
+                if let action = clickAction { clickAction = nil; DispatchQueue.main.async(execute: action) }
+                return false
+            }
         case .keyDown, .rightMouseDown, .scrollWheel:
             onInterrupt?()
         default: break
