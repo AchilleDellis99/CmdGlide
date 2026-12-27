@@ -1,0 +1,95 @@
+import AppKit
+import CmdGlideCore
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+    private let model = AppModel()
+    private var statusItem: NSStatusItem!
+    private var window: NSWindow?
+    private let toggleItem = NSMenuItem(title: "Gesti attivi", action: #selector(toggle), keyEquivalent: "")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            Snapshot.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), model: model)
+            exit(0)
+        }
+        #endif
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "scribble.variable", accessibilityDescription: "CmdGlide")
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.addItem(toggleItem)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Impostazioni…", action: #selector(openSettings), keyEquivalent: ",")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Esci da CmdGlide", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        statusItem.menu = menu
+        model.start()
+        if !model.trusted { openSettings() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.monitor.stop()
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openSettings()
+        return true
+    }
+
+    func menuWillOpen(_ menu: NSMenu) { toggleItem.state = model.settings.enabled ? .on : .off }
+
+    @objc private func toggle() { model.settings.enabled.toggle() }
+
+    @objc private func openSettings() {
+        if window == nil {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
+            w.title = "CmdGlide"
+            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            window = w
+        }
+        model.settingsVisible = true
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        model.settingsVisible = false
+        model.fingers = []
+    }
+}
+
+#if DEBUG
+/// `swift run CmdGlide --snapshot <cartella>`: immagini dell'interfaccia per controlli e README.
+enum Snapshot {
+    static func write(to dir: URL, model: AppModel) {
+        for (i, name) in ["trackpad", "forme", "generali"].enumerated() {
+            render(SettingsView(model: model, tab: i).background(Color(nsColor: .windowBackgroundColor)), dir, name)
+        }
+        render(HUDView(content: .level(symbol: "speaker.wave.3.fill", value: 0.6)), dir, "hud-volume")
+        render(HUDView(content: .drawing(Settings.defaultShapes[2].points)), dir, "hud-zeta")
+    }
+    private static func render(_ view: some View, _ dir: URL, _ name: String) {
+        let host = NSHostingView(rootView: view)
+        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: host.fittingSize),
+                         styleMask: .borderless, backing: .buffered, defer: false)
+        w.contentView = host
+        w.orderFrontRegardless()
+        RunLoop.main.run(until: Date() + 0.5)
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
+    }
+}
+#endif
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

@@ -1,0 +1,53 @@
+# CmdGlide
+
+App per la barra dei menu di macOS: tieni premuto **⌘** e il trackpad diventa un telecomando.
+
+![Mappa delle zone del trackpad](docs/trackpad.png)
+
+| Dove | Gesto con ⌘ premuto | Azione iniziale |
+|---|---|---|
+| Lato destro | su / giù | Volume |
+| Lato sinistro | su / giù | Luminosità dello schermo integrato |
+| Bordo in alto | destra / sinistra | Manda avanti / indietro il video |
+| Bordo in alto | tocco | Play / Pausa |
+| Bordo in basso | tocco | Screenshot di un'area |
+| Bordo in basso | destra / sinistra | Screenshot intero / Mission Control |
+| Centro | disegna ○ | Copia un'area negli appunti |
+| Centro | disegna □ | Mostra la scrivania |
+| Centro | disegna Z | Blocca lo schermo |
+
+Tutto si cambia nelle impostazioni. Puoi anche disegnare forme nuove e collegarle a un'app,
+un link, un comando rapido o una combinazione di tasti.
+
+## Installazione
+
+Serve macOS 14 o successivo e Xcode 26 o successivo.
+
+```bash
+./scripts/build-app.sh
+```
+
+Sposta `dist/CmdGlide.app` in Applicazioni, aprila e concedi il permesso **Accessibilità**
+(Impostazioni di Sistema → Privacy e sicurezza → Accessibilità).
+
+Senza un certificato, macOS considera ogni ricompilazione un'app nuova: se i gesti smettono di
+funzionare, rimuovi CmdGlide dall'elenco Accessibilità e aggiungila di nuovo. Per evitarlo, firma con
+`CODESIGN_IDENTITY="Apple Development: …" ./scripts/build-app.sh`.
+
+## Da sapere
+
+- Avanti e indietro premono le frecce → e ← nell'app in primo piano: il video deve essere attivo.
+- Le schermate usano le scorciatoie standard di macOS (⌘⇧3, ⌘⇧4, ⌘⇧5).
+- Posizione delle dita e luminosità passano da framework privati di Apple (`MultitouchSupport`,
+  `DisplayServices`): l'app non può stare sul Mac App Store e un aggiornamento di macOS può romperla.
+- Se premi un altro tasto, fai clic o appoggi un secondo dito, il gesto si annulla. ⌘C e simili non cambiano.
+- CmdGlide non usa la rete e non registra ciò che scrivi.
+
+## Sviluppo
+
+```bash
+swift test
+```
+
+`CmdGlideCore` contiene la logica dei gesti e il riconoscimento delle forme, senza dipendenze dal sistema.
+`CmdGlide` contiene lettura del trackpad, azioni e interfaccia.

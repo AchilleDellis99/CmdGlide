@@ -1,0 +1,297 @@
+import AppKit
+import CmdGlideCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @State var tab = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !model.trusted { PermissionBanner(model: model) }
+            TabView(selection: $tab) {
+                PadTab(model: model).tabItem { Label("Trackpad", systemImage: "rectangle.and.hand.point.up.left") }.tag(0)
+                ShapesTab(model: model).tabItem { Label("Forme", systemImage: "scribble.variable") }.tag(1)
+                GeneralTab(model: model).tabItem { Label("Generali", systemImage: "gearshape") }.tag(2)
+            }
+            .padding(16)
+        }
+        .frame(width: 760, height: 600)
+        .tint(.glide)
+    }
+}
+
+private struct PermissionBanner: View {
+    let model: AppModel
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+            Text("Per funzionare, CmdGlide ha bisogno del permesso Accessibilità.")
+            Spacer()
+            Button("Concedi…") { model.requestPermission() }.buttonStyle(.borderedProminent)
+        }
+        .padding(12)
+        .background(.orange.opacity(0.12))
+    }
+}
+
+// MARK: - Trackpad
+
+private struct PadTab: View {
+    @ObservedObject var model: AppModel
+    private let pad = CGSize(width: 680, height: 425)
+
+    var body: some View {
+        let s = model.settings
+        let side = pad.width * s.sideWidth, edge = pad.height * s.edgeHeight
+        VStack(spacing: 14) {
+            Text("Tieni premuto ⌘ e muovi un dito. Il punto mostra dove stai toccando.").foregroundStyle(.secondary)
+            ZStack {
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.background.secondary)
+                VStack(spacing: 0) {
+                    band("Alto", [("Sinistra", $model.settings.topLeft, "arrow.left"),
+                                  ("Tocco", $model.settings.topTap, "hand.tap"),
+                                  ("Destra", $model.settings.topRight, "arrow.right")]).frame(height: edge)
+                    Spacer(minLength: 0)
+                    band("Basso", [("Sinistra", $model.settings.bottomLeft, "arrow.left"),
+                                   ("Tocco", $model.settings.bottomTap, "hand.tap"),
+                                   ("Destra", $model.settings.bottomRight, "arrow.right")]).frame(height: edge)
+                }
+                .padding(.horizontal, side)
+                HStack(spacing: 0) {
+                    slider($model.settings.left).frame(width: side)
+                    VStack(spacing: 8) {
+                        Image(systemName: "scribble.variable").font(.system(size: 34))
+                        Text("Disegna una forma")
+                    }
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    slider($model.settings.right).frame(width: side)
+                }
+                ForEach(model.fingers, id: \.id) { f in
+                    Circle().fill(Color.glide.opacity(0.75)).frame(width: 26, height: 26)
+                        .position(x: f.point.x * pad.width, y: (1 - f.point.y) * pad.height)
+                }
+                .allowsHitTesting(false)
+            }
+            .frame(width: pad.width, height: pad.height)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.separator))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func band(_ name: String, _ items: [(String, Binding<Action>, String)]) -> some View {
+        HStack(spacing: 10) {
+            ForEach(items, id: \.0) { label, action, symbol in
+                VStack(spacing: 4) {
+                    Label(label, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+                    ActionPicker(action: action).controlSize(.small)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.glide.opacity(0.10))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
+    }
+
+    private func slider(_ target: Binding<SliderTarget>) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "chevron.up")
+            Image(systemName: target.wrappedValue.symbol).font(.title)
+            Menu(target.wrappedValue.title) {
+                ForEach(SliderTarget.allCases, id: \.self) { t in Button(t.title) { target.wrappedValue = t } }
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            Image(systemName: "chevron.down")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.glide.opacity(0.18))
+    }
+}
+
+private extension SliderTarget {
+    var title: String {
+        switch self { case .none: "Niente"; case .volume: "Volume"; case .brightness: "Luminosità" }
+    }
+    var symbol: String {
+        switch self { case .none: "circle.dashed"; case .volume: "speaker.wave.2.fill"; case .brightness: "sun.max.fill" }
+    }
+}
+
+// MARK: - Scelta azione
+
+struct ActionPicker: View {
+    @Binding var action: Action
+
+    var body: some View {
+        Menu {
+            Button("Nessuna azione") { action = .none }
+            ForEach(Action.simple, id: \.0) { group, actions in
+                Section(group) {
+                    ForEach(actions, id: \.self) { a in
+                        Button { action = a } label: { Label(a.title, systemImage: a.symbol) }
+                    }
+                }
+            }
+            Section("Personalizzate") {
+                Button("Apri app…", action: chooseApp)
+                Button("Apri link…") {
+                    ask("Link da aprire", "https://…") { t in
+                        guard let u = URL(string: t), u.scheme != nil else { return nil }
+                        return .openURL(t)
+                    }
+                }
+                Button("Esegui comando rapido…") { ask("Nome del comando rapido", "Come appare in Comandi Rapidi") { .runShortcut($0) } }
+                Button("Premi tasti…") { ask("Combinazione di tasti", "cmd+shift+t") { KeyCombo($0) == nil ? nil : .keystroke($0) } }
+            }
+        } label: { Label(action.title, systemImage: action.symbol) }
+        .labelStyle(.titleAndIcon)
+    }
+
+    private func chooseApp() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.applicationBundle]
+        p.directoryURL = URL(fileURLWithPath: "/Applications")
+        if p.runModal() == .OK, let url = p.url { action = .openApp(url.path) }
+    }
+
+    private func ask(_ title: String, _ hint: String, _ make: (String) -> Action?) {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = hint
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Salva")
+        alert.addButton(withTitle: "Annulla")
+        alert.window.initialFirstResponder = field
+        while alert.runModal() == .alertFirstButtonReturn {
+            let text = field.stringValue.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty, let a = make(text) { action = a; return }
+            alert.informativeText = "Valore non valido. Esempio: \(hint)"
+        }
+    }
+}
+
+// MARK: - Forme
+
+private struct ShapesTab: View {
+    @ObservedObject var model: AppModel
+    @State private var adding = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Tieni premuto ⌘ e disegna al centro del trackpad, in un tratto solo.").foregroundStyle(.secondary)
+                Spacer()
+                Button { adding = true } label: { Label("Nuova forma", systemImage: "plus") }
+            }
+            List {
+                ForEach($model.settings.shapes) { $shape in
+                    HStack(spacing: 16) {
+                        StrokeShape(points: shape.points)
+                            .stroke(Color.glide, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                            .frame(width: 80, height: 50)
+                        TextField("Nome", text: $shape.name).textFieldStyle(.plain).font(.headline)
+                        Spacer()
+                        ActionPicker(action: $shape.action).frame(width: 220)
+                        Button(role: .destructive) {
+                            let id = shape.id
+                            model.settings.shapes.removeAll { $0.id == id }
+                        } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).accessibilityLabel("Elimina \(shape.name)")
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+            .overlay { if model.settings.shapes.isEmpty { Text("Nessuna forma. Creane una con “Nuova forma”.").foregroundStyle(.secondary) } }
+        }
+        .padding(8)
+        .sheet(isPresented: $adding) { NewShapeSheet(model: model) }
+    }
+}
+
+private struct NewShapeSheet: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var points: [PadPoint] = []
+    @State private var name = ""
+    @State private var action = Action.none
+    private let size = CGSize(width: 440, height: 275)
+
+    private var tooShort: Bool { ShapeRecognizer.Template(id: "", points: points) == nil }
+    private var conflict: String? {
+        let r = ShapeRecognizer(templates: model.settings.shapes.compactMap { .init(id: $0.id, points: $0.points) })
+        return r.recognize(points).flatMap { m in model.settings.shapes.first { $0.id == m.id }?.name }
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Disegna la forma tenendo premuto il mouse o il trackpad").font(.headline)
+            ZStack {
+                RoundedRectangle(cornerRadius: 16).fill(.background.secondary)
+                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
+                StrokeShape(points: points)
+                    .stroke(Color.glide, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            }
+            .frame(width: size.width, height: size.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                if v.translation == .zero { points = [] }
+                points.append(PadPoint(min(1, max(0, v.location.x / size.width)),
+                                       min(1, max(0, 1 - v.location.y / size.height))))
+            })
+            if let conflict {
+                Label("Somiglia molto a “\(conflict)”: potrebbero confondersi.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+            HStack {
+                TextField("Nome", text: $name)
+                ActionPicker(action: $action).frame(width: 200)
+            }
+            HStack {
+                Spacer()
+                Button("Annulla", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Aggiungi") {
+                    model.settings.shapes.append(ShapeGesture(name: name.isEmpty ? "Forma" : name, points: points, action: action))
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction).disabled(tooShort)
+            }
+        }
+        .padding(20).frame(width: 480)
+    }
+}
+
+// MARK: - Generali
+
+private struct GeneralTab: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Gesti attivi", isOn: $model.settings.enabled)
+                Toggle("Apri al login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
+            }
+            Section("Sensibilità") {
+                Slider(value: $model.settings.sensitivity, in: 0.4...2.5) { Text("Volume e luminosità") }
+                Slider(value: $model.settings.sideWidth, in: 0.08...0.25) { Text("Larghezza dei lati") }
+                Slider(value: $model.settings.edgeHeight, in: 0.10...0.28) { Text("Altezza dei bordi") }
+            }
+            Section {
+                Button("Ripristina impostazioni iniziali", role: .destructive) {
+                    let a = NSAlert()
+                    a.messageText = "Ripristinare le impostazioni iniziali?"
+                    a.informativeText = "Le forme che hai creato verranno eliminate."
+                    a.addButton(withTitle: "Ripristina")
+                    a.addButton(withTitle: "Annulla")
+                    if a.runModal() == .alertFirstButtonReturn { model.settings = Settings() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

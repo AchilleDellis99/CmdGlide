@@ -1,0 +1,182 @@
+import XCTest
+@testable import CmdGlideCore
+
+private struct Seeded: RandomNumberGenerator {
+    var s: UInt64
+    mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; return s ^ (s >> 29) }
+}
+
+/// Percorre i vertici a passi fitti, come le letture a ~100 Hz del trackpad.
+private func trace(_ corners: [PadPoint], steps: Int = 25) -> [PadPoint] {
+    var out = [corners[0]]
+    for (a, b) in zip(corners, corners.dropFirst()) {
+        for i in 1...steps {
+            let t = Double(i) / Double(steps)
+            out.append(PadPoint(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+        }
+    }
+    return out
+}
+
+final class EngineTests: XCTestCase {
+    typealias Out = GestureEngine.Output
+
+    private func run(_ pts: [PadPoint], dt: Double = 0.01, engine e: GestureEngine = GestureEngine()) -> [Out] {
+        var out = e.command(down: true, at: 0)
+        var t = 0.2
+        for p in pts { out += e.touches([Touch(id: 1, point: p)], at: t); t += dt }
+        out += e.touches([], at: t)
+        return out
+    }
+    private func total(_ out: [Out], _ zone: Zone) -> Double {
+        out.reduce(0) { if case .adjust(zone, let d) = $1 { return $0 + d }; return $0 }
+    }
+
+    func testRightEdgeUpRaises() {
+        let out = run(trace([PadPoint(0.95, 0.2), PadPoint(0.95, 0.8)]))
+        XCTAssertEqual(total(out, .right), 0.55, accuracy: 0.05)
+        XCTAssertEqual(total(out, .left), 0)
+        XCTAssertEqual(out.last, .ended)
+    }
+    func testLeftEdgeDownLowers() {
+        XCTAssertLessThan(total(run(trace([PadPoint(0.05, 0.8), PadPoint(0.05, 0.2)])), .left), -0.5)
+    }
+    func testTopSlideSteps() {
+        let fwd = run(trace([PadPoint(0.3, 0.95), PadPoint(0.64, 0.95)]))
+        XCTAssertEqual(fwd.filter { $0 == .step(.right) }.count, 4)
+        let back = run(trace([PadPoint(0.64, 0.95), PadPoint(0.3, 0.95)]))
+        XCTAssertEqual(back.filter { $0 == .step(.left) }.count, 4)
+    }
+    func testBottomSwipeFiresOnce() {
+        let out = run(trace([PadPoint(0.2, 0.05), PadPoint(0.8, 0.05)]))
+        XCTAssertEqual(out.filter { $0 == .swipe(.right) }.count, 1)
+    }
+    func testCornerIsDecidedByDirection() {
+        let corner = PadPoint(0.95, 0.95)
+        XCTAssertTrue(run(trace([corner, PadPoint(0.95, 0.4)])).contains(.engaged(.right)))
+        XCTAssertTrue(run(trace([corner, PadPoint(0.4, 0.95)])).contains(.engaged(.top)))
+    }
+    func testTapsOnlyOnTopAndBottom() {
+        XCTAssertTrue(run([PadPoint(0.5, 0.95), PadPoint(0.5, 0.95)]).contains(.tap(.top)))
+        XCTAssertTrue(run([PadPoint(0.5, 0.05), PadPoint(0.5, 0.05)]).contains(.tap(.bottom)))
+        XCTAssertEqual(run([PadPoint(0.5, 0.5), PadPoint(0.5, 0.5)]), [.ended])
+    }
+    func testLongRestIsNotATap() {
+        XCTAssertEqual(run([PadPoint(0.5, 0.95), PadPoint(0.5, 0.95)], dt: 0.3), [.ended])
+    }
+    func testNothingWithoutCommand() {
+        let e = GestureEngine()
+        for p in trace([PadPoint(0.95, 0.2), PadPoint(0.95, 0.8)]) {
+            XCTAssertEqual(e.touches([Touch(id: 1, point: p)], at: 1), [])
+        }
+        XCTAssertEqual(e.touches([], at: 2), [])
+    }
+    func testFingerAlreadyRestingWhenCommandGoesDown() {
+        let e = GestureEngine()
+        _ = e.touches([Touch(id: 1, point: PadPoint(0.95, 0.2))], at: 0)
+        _ = e.command(down: true, at: 1)
+        var out: [Out] = []
+        for (i, p) in trace([PadPoint(0.95, 0.2), PadPoint(0.95, 0.8)]).enumerated() {
+            out += e.touches([Touch(id: 1, point: p)], at: 1.1 + Double(i) * 0.01)
+        }
+        XCTAssertGreaterThan(total(out, .right), 0.5)
+    }
+    func testShortcutBlocksUntilCommandReleased() {
+        let e = GestureEngine()
+        _ = e.command(down: true, at: 0)
+        _ = e.interrupt()
+        XCTAssertEqual(e.touches([Touch(id: 1, point: PadPoint(0.95, 0.2))], at: 0.2), [])
+        XCTAssertEqual(e.touches([Touch(id: 1, point: PadPoint(0.95, 0.8))], at: 0.3), [])
+        XCTAssertEqual(e.touches([], at: 0.4), [])
+        _ = e.command(down: false, at: 0.5)
+        XCTAssertTrue(run(trace([PadPoint(0.95, 0.2), PadPoint(0.95, 0.8)]), engine: e).contains(.engaged(.right)))
+    }
+    func testSecondFingerCancels() {
+        let e = GestureEngine()
+        _ = e.command(down: true, at: 0)
+        _ = e.touches([Touch(id: 1, point: PadPoint(0.95, 0.2))], at: 0.2)
+        let two = [Touch(id: 1, point: PadPoint(0.95, 0.5)), Touch(id: 2, point: PadPoint(0.5, 0.5))]
+        XCTAssertEqual(e.touches(two, at: 0.3), [.ended])
+        XCTAssertEqual(e.touches([Touch(id: 1, point: PadPoint(0.95, 0.9))], at: 0.4), [])
+    }
+    func testStraightCursorMoveIsNotAStroke() {
+        let out = run(trace([PadPoint(0.3, 0.3), PadPoint(0.7, 0.7)]))
+        XCTAssertEqual(out, [.ended])
+    }
+    func testDrawingYieldsStrokeOnCommandRelease() {
+        let e = GestureEngine()
+        _ = e.command(down: true, at: 0)
+        for p in trace([PadPoint(0.3, 0.7), PadPoint(0.7, 0.7), PadPoint(0.3, 0.3), PadPoint(0.7, 0.3)]) {
+            _ = e.touches([Touch(id: 1, point: p)], at: 0.5)
+        }
+        guard case .stroke = e.command(down: false, at: 1).first else { return XCTFail("nessun tratto") }
+    }
+    func testDecodeRawFrames() {
+        var raw = [UInt8](repeating: 0, count: Touch.stride * 2)
+        raw.withUnsafeMutableBytes { b in
+            b.storeBytes(of: 7, toByteOffset: 16, as: Int32.self)
+            b.storeBytes(of: 5, toByteOffset: 20, as: Int32.self)
+            b.storeBytes(of: 0.25, toByteOffset: 32, as: Float.self)
+            b.storeBytes(of: 0.75, toByteOffset: 36, as: Float.self)
+            b.storeBytes(of: 7, toByteOffset: 96 + 20, as: Int32.self) // dito che si sta staccando
+        }
+        XCTAssertEqual(raw.withUnsafeBytes { Touch.decode($0.baseAddress!, count: 2) },
+                       [Touch(id: 7, point: PadPoint(0.25, 0.75))])
+    }
+}
+
+final class ShapeTests: XCTestCase {
+    private let recognizer = ShapeRecognizer(templates: Settings.defaultShapes.compactMap {
+        .init(id: $0.id, points: $0.points)
+    })
+
+    /// Disegno "a mano": inizio e verso casuali se chiuso, storto, deformato e tremolante.
+    private func handDrawn(_ id: String, _ rng: inout Seeded) -> [PadPoint] {
+        var corners = Settings.defaultShapes.first { $0.id == id }!.points
+        if id != "zeta" {
+            corners.removeLast()
+            let k = Int.random(in: 0..<corners.count, using: &rng)
+            corners = Array(corners[k...] + corners[..<k])
+            if Bool.random(using: &rng) { corners.reverse() }
+            corners.append(corners[0])
+        }
+        let a = Double.random(in: -0.17...0.17, using: &rng)
+        let sx = Double.random(in: 0.5...1.1, using: &rng), sy = Double.random(in: 0.5...1.1, using: &rng)
+        var wobble = PadPoint(0, 0)
+        return trace(corners, steps: id == "circle" ? 2 : 25).map { p in
+            wobble.x = wobble.x * 0.9 + Double.random(in: -0.008...0.008, using: &rng)
+            wobble.y = wobble.y * 0.9 + Double.random(in: -0.008...0.008, using: &rng)
+            let x = (p.x - 0.5) * PadPoint.aspect * sx, y = (p.y - 0.5) * sy
+            return PadPoint(0.5 + (x * cos(a) - y * sin(a)) / PadPoint.aspect + wobble.x,
+                            0.5 + x * sin(a) + y * cos(a) + wobble.y)
+        }
+    }
+
+    func testHandDrawnShapes() {
+        var rng = Seeded(s: 42)
+        for id in ["circle", "square", "zeta"] {
+            let hits = (0..<100).filter { _ in recognizer.recognize(handDrawn(id, &rng))?.id == id }.count
+            print("\(id): \(hits)/100")
+            XCTAssertGreaterThanOrEqual(hits, 95, id)
+        }
+    }
+    func testOtherShapesAreRejected() {
+        let n = trace([PadPoint(0.3, 0.2), PadPoint(0.3, 0.8), PadPoint(0.7, 0.2), PadPoint(0.7, 0.8)])
+        let v = trace([PadPoint(0.3, 0.8), PadPoint(0.5, 0.2), PadPoint(0.7, 0.8)])
+        let mirroredZ = trace([PadPoint(0.7, 0.8), PadPoint(0.3, 0.8), PadPoint(0.7, 0.2), PadPoint(0.3, 0.2)])
+        for (name, s) in [("N", n), ("V", v), ("S", mirroredZ)] {
+            XCTAssertNil(recognizer.recognize(s), "\(name): \(recognizer.ranked(s))")
+        }
+        let triangle = trace([PadPoint(0.5, 0.8), PadPoint(0.75, 0.2), PadPoint(0.25, 0.2), PadPoint(0.5, 0.8)])
+        XCTAssertNil(recognizer.recognize(triangle), "triangolo: \(recognizer.ranked(triangle))")
+    }
+    func testSettingsRoundTripAndCombo() throws {
+        var s = Settings()
+        s.shapes[0].action = .openApp("/Applications/Safari.app")
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)), s)
+        XCTAssertEqual(KeyCombo("cmd + shift + T")?.keyCode, 17)
+        XCTAssertEqual(KeyCombo("cmd+shift+t")?.modifiers, [.command, .shift])
+        XCTAssertNil(KeyCombo("cmd+"))
+        XCTAssertNil(KeyCombo("foo+t"))
+    }
+}
