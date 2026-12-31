@@ -93,7 +93,7 @@ enum ActionRunner {
         case .screenshotFull: key("cmd+shift+3")
         case .screenshotToolbar: key("cmd+shift+5")
         case .screenshotAreaToClipboard: key("cmd+ctrl+shift+4")
-        case .lockScreen: key("cmd+ctrl+q")
+        case .lockScreen: lockScreen()
         case .missionControl: missionControl([])
         case .showDesktop: missionControl(["1"])
         case .openApp(let path):
@@ -103,6 +103,15 @@ enum ActionRunner {
         case .runShortcut(let name): launch("/usr/bin/shortcuts", ["run", name])
         case .keystroke(let combo): key(combo)
         }
+    }
+
+    /// Blocco immediato, qualunque app sia in primo piano. La scorciatoia ⌃⌘Q invece passa
+    /// dal menu dell'app attiva, che può ignorarla: resta come riserva.
+    private static func lockScreen() {
+        typealias Lock = @convention(c) () -> Int32
+        let login = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_NOW)
+        if let symbol = dlsym(login, "SACLockScreenImmediate"), unsafeBitCast(symbol, to: Lock.self)() == 0 { return }
+        key("cmd+ctrl+q")
     }
 
     /// Va aperta da LaunchServices: macOS uccide le app di sistema avviate come processi figli.

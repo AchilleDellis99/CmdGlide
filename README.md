@@ -65,7 +65,7 @@ with the minus button, then add it again.
 - Two-finger scrolling with Command held still reaches the app you are using.
 - Finger taps are ignored if one finger is at the very bottom of the trackpad, where your thumb rests.
 - Screenshots use the standard macOS shortcuts.
-- Finger positions and brightness come from private Apple frameworks (`MultitouchSupport`, `DisplayServices`).
+- Finger positions and brightness come from private Apple frameworks (`MultitouchSupport`, `DisplayServices`), and so does locking the screen (`login`).
   A macOS update could break them, and the app can't be on the Mac App Store.
 - CmdGlide makes no network connections and does not record what you type.
 

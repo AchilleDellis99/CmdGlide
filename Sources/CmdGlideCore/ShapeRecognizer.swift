@@ -35,13 +35,19 @@ public struct ShapeRecognizer {
     static let rotations = Array(stride(from: -25.0, through: 25.0, by: 5.0))
 
     public var minScore = 0.84
+    /// Basta meno se nessun'altra forma ci somiglia: un tratto vero è più storto del modello.
+    public var clearScore = 0.77
+    public var clearMargin = 0.12
     public var templates: [Template]
 
     public init(templates: [Template]) { self.templates = templates }
 
     public func recognize(_ stroke: [PadPoint]) -> Match? {
-        guard let best = ranked(stroke).first, best.score >= minScore else { return nil }
-        return best
+        let all = ranked(stroke)
+        guard let best = all.first else { return nil }
+        let second = all.dropFirst().first?.score ?? 0
+        let clear = best.score >= clearScore && best.score - second >= clearMargin
+        return best.score >= minScore || clear ? best : nil
     }
 
     /// Una voce per forma, dalla più simile. Una forma può avere più esempi: vale il migliore.

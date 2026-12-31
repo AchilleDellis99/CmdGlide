@@ -163,7 +163,8 @@ final class AppModel: ObservableObject {
                 if let shape = settings.shapes.first(where: { $0.id == match?.id }) {
                     // Con le impostazioni davanti si prova soltanto: la Z non deve bloccare lo schermo.
                     if settingsVisible, NSApp.isActive {
-                        hud.show(.message(symbol: "checkmark", text: shape.name))
+                        lastAction = "\(shape.name) (prova)"
+                        hud.show(.message(symbol: "checkmark", text: "\(shape.name): solo prova, chiudi le impostazioni"))
                     } else {
                         perform(shape.action)
                     }

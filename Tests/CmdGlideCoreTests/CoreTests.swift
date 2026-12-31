@@ -430,10 +430,15 @@ final class ShapeTests: XCTestCase {
         let triangle = trace([PadPoint(0.5, 0.8), PadPoint(0.75, 0.2), PadPoint(0.25, 0.2), PadPoint(0.5, 0.8)])
         XCTAssertNil(recognizer.recognize(triangle), "triangolo: \(recognizer.ranked(triangle))")
     }
+    func testRoundedWavyZetaIsRecognized() {
+        // Come esce spesso dal trackpad: angoli tondi, quasi un 2.
+        let wavy = trace([PadPoint(0.3, 0.6), PadPoint(0.5, 0.75), PadPoint(0.6, 0.6), PadPoint(0.4, 0.35), PadPoint(0.5, 0.2), PadPoint(0.8, 0.35)])
+        XCTAssertEqual(recognizer.recognize(wavy)?.id, "zeta")
+    }
     func testLearningAnUnusualStroke() {
         var s = Settings()
-        // Una "zeta" così schiacciata e arrotondata da sembrare un'onda.
-        let odd = trace([PadPoint(0.3, 0.6), PadPoint(0.5, 0.75), PadPoint(0.6, 0.6), PadPoint(0.4, 0.35), PadPoint(0.5, 0.2), PadPoint(0.8, 0.35)])
+        // Molto lontano dal modello: una W insegnata al posto della zeta.
+        let odd = trace([PadPoint(0.2, 0.8), PadPoint(0.35, 0.2), PadPoint(0.5, 0.7), PadPoint(0.65, 0.2), PadPoint(0.8, 0.8)])
         XCTAssertNil(s.recognizer.recognize(odd))
         s.shapes[2].learn(odd)
         XCTAssertEqual(s.recognizer.recognize(odd)?.id, "zeta")
