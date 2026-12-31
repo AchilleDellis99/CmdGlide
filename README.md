@@ -25,10 +25,24 @@ Hold Command, then:
 | Anywhere | turn two fingers like a knob | Scrub through a video |
 
 You can change every action in the settings. You can also draw your own shapes and link them to an app,
-a URL, a shortcut from the Shortcuts app or a key combination. The knob can also control zoom, volume or brightness.
+a URL, a shortcut from the Shortcuts app or a key combination.
+
+### Shapes
 
 Your squares can look like potatoes. If CmdGlide still gets one wrong, open **Forme** (Shapes) in the settings,
 draw it again and pick the right shape from **Era…** (It was…). It learns how you draw.
+
+While the settings window is in front, shapes are only a test and their action does not run. Close it to use them.
+
+### More fingers
+
+![The knob and finger taps in CmdGlide's settings](docs/fingers.png)
+
+- **Knob:** put two fingers down, a little apart, and move **both** of them as if turning a dial. It scrubs through a
+  video, or controls zoom, volume or brightness.
+- **Finger taps:** tap with your fingers side by side and lift them right away.
+
+Both are in the **Più dita** (More fingers) tab.
 
 The app's interface is currently in Italian.
 
@@ -51,10 +65,14 @@ CmdGlide is not notarized by Apple, so macOS blocks it on first launch. To open 
 
 You only need to do this once per version. If you would rather not, you can build the app from source.
 
-### Gestures stopped working after an update
+### Updating
 
-macOS may treat a new version as a different app. In **Privacy & Security > Accessibility**, remove CmdGlide
-with the minus button, then add it again.
+1. Quit CmdGlide, then drag the new version to Applications and replace the old one.
+2. Open it with **Open Anyway**, as above.
+3. macOS may treat the new version as a different app, and gestures stop working. In
+   **Privacy & Security > Accessibility**, remove CmdGlide with the minus button, then add it again.
+
+Your settings and shapes are kept. See the [release notes](https://github.com/AchilleDellis99/CmdGlide/releases) for what changed.
 
 ## Good to know
 
