@@ -1,6 +1,6 @@
 # CmdGlide
 
-Hold **Command** and conduct your Mac from the trackpad. Tailcoat not included.
+Hold **Command** and conduct your Mac from the trackpad, or write a letter to open an app. Tailcoat not included.
 
 **[Download the latest DMG](https://github.com/AchilleDellis99/CmdGlide/releases/latest)** (macOS 14 or later, Apple Silicon and Intel)
 
@@ -23,6 +23,7 @@ Hold Command, then:
 | Center | draw a Z | Lock the screen |
 | Anywhere | tap with 3 / 4 fingers side by side | Mute / screenshot tools (a 2-finger tap is off by default) |
 | Anywhere | turn two fingers like a knob | Scrub through a video |
+| Anywhere, with Command **and Option** | write a letter | Open the app with that initial |
 
 You can change every action in the settings. You can also draw your own shapes and link them to an app,
 a URL, a shortcut from the Shortcuts app or a key combination.
@@ -35,6 +36,8 @@ draw it again and pick the right shape from **Era…** (It was…). It learns ho
 While the settings window is in front, shapes are only a test and their action does not run. Close it to use them.
 
 ### Write a letter, open an app
+
+![Letters assigned to apps in CmdGlide's settings](docs/letters.png)
 
 Hold **Command and Option** and write a capital letter anywhere on the trackpad, in as many strokes as you need.
 Your most used app with that initial is highlighted: let go of the keys to open it.
@@ -96,6 +99,8 @@ Your settings and shapes are kept. See the [release notes](https://github.com/Ac
 - Pressing another key or adding a second finger halfway through cancels the gesture, so Command-C and friends work as usual.
 - Two-finger scrolling with Command held still reaches the app you are using.
 - Finger taps are ignored if one finger is at the very bottom of the trackpad, where your thumb rests.
+- While you hold Command and Option and write, the cursor stays still. Shortcuts such as Command-Option-Esc still work.
+- Apps are sorted by how often you open them, using the count macOS already keeps for Spotlight.
 - Screenshots use the standard macOS shortcuts.
 - Finger positions and brightness come from private Apple frameworks (`MultitouchSupport`, `DisplayServices`), and so does locking the screen (`login`).
   A macOS update could break them, and the app can't be on the Mac App Store.
