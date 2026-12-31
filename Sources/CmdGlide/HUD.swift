@@ -6,6 +6,8 @@ enum HUDContent: Equatable {
     case level(symbol: String, value: Double)
     case message(symbol: String, text: String)
     case drawing([PadPoint])
+    /// `selected` nil: c'è un dubbio, nessuna app si aprirà.
+    case writing(ink: Ink, letters: String, apps: [AppEntry], selected: Int?, note: String?)
     /// `value` da 0 a 1 disegna l'arco pieno; nil per una manopola che gira senza fine.
     case knob(symbol: String, angle: Double, value: Double?)
 }
@@ -20,6 +22,50 @@ struct StrokeShape: SwiftUI.Shape {
         var p = Path()
         p.addLines(points.map { CGPoint(x: r.minX + $0.x * r.width, y: r.maxY - $0.y * r.height) })
         return p
+    }
+}
+
+struct InkView: View {
+    let ink: Ink
+    var width = 6.0
+    var body: some View {
+        ZStack {
+            ForEach(ink.indices, id: \.self) { i in
+                StrokeShape(points: ink[i])
+                    .stroke(Color.glide, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+struct WritingView: View {
+    let ink: Ink
+    let letters: String
+    let apps: [AppEntry]
+    let selected: Int?
+    let note: String?
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 20) {
+                InkView(ink: ink).frame(width: 176, height: 110)
+                Text(letters.isEmpty ? " " : letters).font(.system(size: 64, weight: .semibold, design: .rounded))
+                    .frame(minWidth: 60)
+            }
+            if !apps.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(apps.indices, id: \.self) { i in
+                        VStack(spacing: 4) {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: apps[i].path)).resizable().frame(width: 44, height: 44)
+                            Text(apps[i].name).font(.caption).lineLimit(1)
+                        }
+                        .frame(width: 78).padding(.vertical, 8)
+                        .background(i == selected ? Color.glide.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                        .opacity(i == selected ? 1 : 0.6)
+                    }
+                }
+            }
+            if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
+        }
     }
 }
 
@@ -83,6 +129,8 @@ struct HUDView: View {
                 }
             case .knob(let symbol, let angle, let value):
                 KnobView(symbol: symbol, angle: angle, value: value)
+            case .writing(let ink, let letters, let apps, let selected, let note):
+                WritingView(ink: ink, letters: letters, apps: apps, selected: selected, note: note)
             case .drawing(let points):
                 StrokeShape(points: points)
                     .stroke(Color.glide, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))

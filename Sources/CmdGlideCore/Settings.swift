@@ -48,6 +48,9 @@ public struct Settings: Codable, Equatable, Sendable {
     public var chord3 = Action.toggleMute
     public var chord4 = Action.screenshotToolbar
     public var knob = KnobTarget.seek
+    public var lettersEnabled = true
+    /// Lettere scritte dall'utente, per imparare la sua mano.
+    public var letterSamples: [String: [Ink]] = [:]
     public var sensitivity = 1.0
     public var sideWidth = 0.15
     public var edgeHeight = 0.18
@@ -74,10 +77,16 @@ public struct Settings: Codable, Equatable, Sendable {
         try read(.chord3, &chord3)
         try read(.chord4, &chord4)
         try read(.knob, &knob)
+        try read(.lettersEnabled, &lettersEnabled)
+        try read(.letterSamples, &letterSamples)
         try read(.sensitivity, &sensitivity)
         try read(.sideWidth, &sideWidth)
         try read(.edgeHeight, &edgeHeight)
         try read(.shapes, &shapes)
+    }
+
+    public mutating func learn(letter: String, ink: Ink) {
+        letterSamples[letter] = Array(((letterSamples[letter] ?? []) + [ink]).suffix(ShapeGesture.maxSamples))
     }
 
     public var recognizer: ShapeRecognizer {

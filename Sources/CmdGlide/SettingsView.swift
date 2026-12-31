@@ -14,7 +14,8 @@ struct SettingsView: View {
                 PadTab(model: model).tabItem { Label("Trackpad", systemImage: "rectangle.and.hand.point.up.left") }.tag(0)
                 ShapesTab(model: model).tabItem { Label("Forme", systemImage: "scribble.variable") }.tag(1)
                 FingersTab(model: model).tabItem { Label("Più dita", systemImage: "hand.raised.fingers.spread") }.tag(2)
-                GeneralTab(model: model).tabItem { Label("Generali", systemImage: "gearshape") }.tag(3)
+                LettersTab(model: model).tabItem { Label("Lettere", systemImage: "character.cursor.ibeam") }.tag(3)
+                GeneralTab(model: model).tabItem { Label("Generali", systemImage: "gearshape") }.tag(4)
             }
             .padding(16)
         }
@@ -301,6 +302,57 @@ private struct NewShapeSheet: View {
             }
         }
         .padding(20).frame(width: 480)
+    }
+}
+
+// MARK: - Lettere
+
+private struct LettersTab: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Apri le app scrivendo l’iniziale", isOn: $model.settings.lettersEnabled)
+            } footer: {
+                Text("Tieni premuti ⌘⌥ e scrivi una lettera maiuscola, anche in più tratti. Rilascia per aprire l’app evidenziata.")
+                    .foregroundStyle(.secondary)
+            }
+            Section("Mentre tieni premuti ⌘⌥") {
+                hint("hand.tap", "Tocca", "passa all’app successiva")
+                hint("textformat.abc", "Aspetta un attimo e scrivi un’altra lettera", "restringe la scelta: S, poi P")
+                hint("questionmark.circle", "Se la lettera è dubbia", "non si apre niente finché non scegli")
+            }
+            Section("Impara la tua scrittura") {
+                if let last = model.lastLetter {
+                    HStack(spacing: 16) {
+                        InkView(ink: last.ink, width: 3).frame(width: 80, height: 50)
+                        Text(last.letters.isEmpty ? "Non riconosciuta" : "Letta come " + last.letters.joined(separator: " o ")).font(.headline)
+                        Spacer()
+                        Menu("Era…") {
+                            ForEach("ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init), id: \.self) { l in
+                                Button(l) { model.teach(last, as: l) }
+                            }
+                        }
+                        .fixedSize()
+                    }
+                } else {
+                    Text("Scrivi una lettera: comparirà qui. Con questa finestra davanti è solo una prova.").foregroundStyle(.secondary)
+                }
+                let taught = model.settings.letterSamples
+                if !taught.isEmpty {
+                    HStack {
+                        Text("Insegnate: " + taught.keys.sorted().joined(separator: ", "))
+                        Spacer()
+                        Button("Dimentica tutte") { model.settings.letterSamples = [:] }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func hint(_ symbol: String, _ what: String, _ effect: String) -> some View {
+        LabeledContent { Text(effect) } label: { Label(what, systemImage: symbol) }
     }
 }
 

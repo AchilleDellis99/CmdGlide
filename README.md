@@ -34,6 +34,17 @@ draw it again and pick the right shape from **Era…** (It was…). It learns ho
 
 While the settings window is in front, shapes are only a test and their action does not run. Close it to use them.
 
+### Write a letter, open an app
+
+Hold **Command and Option** and write a capital letter anywhere on the trackpad, in as many strokes as you need.
+Your most used app with that initial is highlighted: let go of the keys to open it.
+
+- **Tap** to move to the next app.
+- **Pause briefly, then write another letter** to narrow it down: S, then P, for Spotify.
+- **If a letter could be two different ones, nothing opens** until you choose.
+
+If it misreads your handwriting, teach it in the **Lettere** (Letters) tab. Everything stays on your Mac.
+
 ### More fingers
 
 ![The knob and finger taps in CmdGlide's settings](docs/fingers.png)

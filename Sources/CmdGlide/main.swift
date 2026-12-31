@@ -69,7 +69,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 enum Snapshot {
     static func write(to dir: URL, model: AppModel) {
         model.lastStroke = LastStroke(points: [PadPoint(0.3, 0.8), PadPoint(0.68, 0.76), PadPoint(0.36, 0.25), PadPoint(0.75, 0.2)], shapeID: nil)
-        for (i, name) in ["trackpad", "forme", "dita", "generali"].enumerated() {
+        let s: Ink = [(0...24).map { i in
+            let t = Double(i) / 24
+            return PadPoint(0.5 + 0.16 * cos(0.5 + t * 5.6) * (t < 0.5 ? 1 : -1), 0.85 - 0.7 * t)
+        }]
+        model.lastLetter = LastLetter(ink: s, letters: ["S"])
+        let found = AppSearch(letters: [["S"]], in: AppCatalog.scan()).apps
+        render(HUDView(content: .writing(ink: s, letters: "S", apps: Array(found.prefix(5)), selected: 0, note: nil)).background(Color(white: 0.2)).environment(\.colorScheme, .dark), dir, "hud-lettera")
+        for (i, name) in ["trackpad", "forme", "dita", "lettere", "generali"].enumerated() {
             render(SettingsView(model: model, tab: i).background(Color(nsColor: .windowBackgroundColor)), dir, name)
         }
         render(HUDView(content: .level(symbol: "speaker.wave.3.fill", value: 0.6)), dir, "hud-volume")

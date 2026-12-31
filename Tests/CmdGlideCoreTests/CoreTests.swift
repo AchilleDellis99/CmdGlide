@@ -1,7 +1,7 @@
 import XCTest
 @testable import CmdGlideCore
 
-private struct Seeded: RandomNumberGenerator {
+struct Seeded: RandomNumberGenerator {
     var s: UInt64
     mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; return s ^ (s >> 29) }
 }

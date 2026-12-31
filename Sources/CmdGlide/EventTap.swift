@@ -8,6 +8,9 @@ final class EventTap {
 
     var onCommand: ((Bool) -> Void)?
     var onInterrupt: (() -> Void)?
+    /// ⌘⌥ premuti o rilasciati: si scrive una lettera.
+    var onWriting: ((Bool) -> Void)?
+    private var writing = false
     /// Restituisce true se il clic è un gesto e non deve arrivare alle altre app.
     var onClick: (() -> Bool)?
     var onClickReleased: (() -> Void)?
@@ -111,6 +114,7 @@ final class EventTap {
         case .scrollWheel:
             return scroll(event)
         case .keyDown:
+            writing = false // ⌘⌥ + tasto è una scorciatoia: onInterrupt annulla anche la scrittura
             onInterrupt?()
         default: break
         }
@@ -148,8 +152,19 @@ final class EventTap {
 
     private func command(_ flags: CGEventFlags) {
         let held = flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        if held == [.maskCommand, .maskAlternate] {
+            onInterrupt?() // il gesto con il solo ⌘ finisce qui
+            writing = true
+            onWriting?(true)
+            return
+        }
+        if writing {
+            writing = false
+            // Si conferma togliendo un tasto; aggiungerne un altro annulla.
+            if held.isSubset(of: [.maskCommand, .maskAlternate]) { onWriting?(false) } else { onInterrupt?() }
+        }
         if !held.contains(.maskCommand) { onCommand?(false) }
         else if held == .maskCommand { onCommand?(true) }
-        else { onInterrupt?() } // ⌘⇧, ⌘⌥...: è l'inizio di una scorciatoia
+        else { onInterrupt?() } // ⌘⇧, ⌘⌃...: è l'inizio di una scorciatoia
     }
 }
