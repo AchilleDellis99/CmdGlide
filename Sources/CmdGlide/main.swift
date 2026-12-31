@@ -74,6 +74,9 @@ enum Snapshot {
             return PadPoint(0.5 + 0.16 * cos(0.5 + t * 5.6) * (t < 0.5 ? 1 : -1), 0.85 - 0.7 * t)
         }]
         model.lastLetter = LastLetter(ink: s, letters: ["S"])
+        let saved = UserDefaults.standard.data(forKey: "settings")
+        defer { UserDefaults.standard.set(saved, forKey: "settings") }
+        model.settings.letterActions = ["C": .openApp("/System/Applications/Calendar.app"), "G": .openURL("https://github.com")]
         let found = AppSearch(letters: [["S"]], in: AppCatalog.scan()).apps
         render(HUDView(content: .writing(ink: s, letters: "S", apps: Array(found.prefix(5)), selected: 0, note: nil)).background(Color(white: 0.2)).environment(\.colorScheme, .dark), dir, "hud-lettera")
         for (i, name) in ["trackpad", "forme", "dita", "lettere", "generali"].enumerated() {

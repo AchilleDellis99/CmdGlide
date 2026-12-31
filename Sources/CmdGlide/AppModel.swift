@@ -171,7 +171,10 @@ final class AppModel: ObservableObject {
     }
 
     private func updateSearch(_ writer: LetterWriter) {
-        search = AppSearch(letters: writer.letters, in: catalog.apps, learned: choices[Self.key(writer.letters)] ?? [:])
+        let assigned = settings.letterActions.filter { $0.value != .none }
+            .mapValues { AppEntry(name: $0.title.replacingOccurrences(of: ".app", with: ""), assigned: $0) }
+        search = AppSearch(letters: writer.letters, in: catalog.apps,
+                           learned: choices[Self.key(writer.letters)] ?? [:], assigned: assigned)
         selected = 0
         picked = false
         if let last = writer.letters.last { lastLetter = LastLetter(ink: writer.ink, letters: last) }
@@ -216,9 +219,11 @@ final class AppModel: ObservableObject {
             hud.show(.message(symbol: "checkmark", text: "\(app.name): solo prova, chiudi le impostazioni"))
             return hud.hide(after: 1.4)
         }
-        choices[Self.key(writer.letters), default: [:]][app.path, default: 0] += 1
-        UserDefaults.standard.set(choices, forKey: "letterChoices")
-        perform(.openApp(app.path))
+        if !app.path.isEmpty {
+            choices[Self.key(writer.letters), default: [:]][app.path, default: 0] += 1
+            UserDefaults.standard.set(choices, forKey: "letterChoices")
+        }
+        perform(app.action)
         hud.hide()
     }
 

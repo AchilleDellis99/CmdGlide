@@ -51,6 +51,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var lettersEnabled = true
     /// Lettere scritte dall'utente, per imparare la sua mano.
     public var letterSamples: [String: [Ink]] = [:]
+    /// Lettere associate a mano: vincono sulla scelta automatica.
+    public var letterActions: [String: Action] = [:]
     public var sensitivity = 1.0
     public var sideWidth = 0.15
     public var edgeHeight = 0.18
@@ -79,6 +81,7 @@ public struct Settings: Codable, Equatable, Sendable {
         try read(.knob, &knob)
         try read(.lettersEnabled, &lettersEnabled)
         try read(.letterSamples, &letterSamples)
+        try read(.letterActions, &letterActions)
         try read(.sensitivity, &sensitivity)
         try read(.sideWidth, &sideWidth)
         try read(.edgeHeight, &edgeHeight)

@@ -55,7 +55,11 @@ struct WritingView: View {
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(apps.indices, id: \.self) { i in
                         VStack(spacing: 4) {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: apps[i].path)).resizable().frame(width: 44, height: 44)
+                            if apps[i].path.isEmpty {
+                                Image(systemName: apps[i].action.symbol).font(.system(size: 26)).frame(width: 44, height: 44)
+                            } else {
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: apps[i].path)).resizable().frame(width: 44, height: 44)
+                            }
                             Text(apps[i].name).font(.caption).lineLimit(1)
                         }
                         .frame(width: 78).padding(.vertical, 8)

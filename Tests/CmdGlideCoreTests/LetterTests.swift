@@ -151,6 +151,17 @@ final class LetterTests: XCTestCase {
         XCTAssertEqual(AppSearch(letters: [["U", "V"], ["L"]], in: apps).apps.map(\.name), ["VLC"])
         XCTAssertEqual(AppSearch(letters: [[]], in: apps).apps, [])
     }
+    func testAssignedLetterWins() {
+        let mine = ["S": AppEntry(name: "Spotify", assigned: .openApp("/spotify")), "G": AppEntry(name: "GitHub", assigned: .openURL("https://github.com"))]
+        // Vince anche su un'app molto più usata, e non compare due volte.
+        XCTAssertEqual(AppSearch(letters: [["S"]], in: apps, learned: ["/safari": 50], assigned: mine).apps.map(\.name), ["Spotify", "Safari"])
+        XCTAssertEqual(AppSearch(letters: [["G"]], in: apps, assigned: mine).apps.first?.action, .openURL("https://github.com"))
+        // Con due lettere si cerca normalmente.
+        XCTAssertEqual(AppSearch(letters: [["S"], ["A"]], in: apps, assigned: mine).apps.map(\.name), ["Safari"])
+        // Una lettera assegnata non fa saltare la regola del dubbio.
+        XCTAssertEqual(AppSearch(letters: [["C", "G"]], in: apps, assigned: mine).doubt, [])
+        XCTAssertEqual(AppSearch(letters: [["S", "G"]], in: apps, assigned: mine).doubt, ["S", "G"])
+    }
     func testLearnedLetter() {
         var s = Settings()
         let mine: Ink = [[PadPoint(0.3, 0.3), PadPoint(0.5, 0.8), PadPoint(0.7, 0.3), PadPoint(0.3, 0.55), PadPoint(0.7, 0.6)]]

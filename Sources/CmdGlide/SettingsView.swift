@@ -161,10 +161,14 @@ struct ActionPicker: View {
     }
 
     private func chooseApp() {
+        if let app = Self.pickApp() { action = app }
+    }
+
+    static func pickApp() -> Action? {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.applicationBundle]
         p.directoryURL = URL(fileURLWithPath: "/Applications")
-        if p.runModal() == .OK, let url = p.url { action = .openApp(url.path) }
+        return p.runModal() == .OK ? p.url.map { .openApp($0.path) } : nil
     }
 
     private func ask(_ title: String, _ hint: String, _ make: (String) -> Action?) {
@@ -309,6 +313,7 @@ private struct NewShapeSheet: View {
 
 private struct LettersTab: View {
     @ObservedObject var model: AppModel
+    private static let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init)
     var body: some View {
         Form {
             Section {
@@ -317,10 +322,30 @@ private struct LettersTab: View {
                 Text("Tieni premuti ⌘⌥ e scrivi una lettera maiuscola, anche in più tratti. Rilascia per aprire l’app evidenziata.")
                     .foregroundStyle(.secondary)
             }
-            Section("Mentre tieni premuti ⌘⌥") {
-                hint("hand.tap", "Tocca", "passa all’app successiva")
-                hint("textformat.abc", "Aspetta un attimo e scrivi un’altra lettera", "restringe la scelta: S, poi P")
-                hint("questionmark.circle", "Se la lettera è dubbia", "non si apre niente finché non scegli")
+            Section {
+                ForEach(model.settings.letterActions.keys.sorted(), id: \.self) { letter in
+                    HStack {
+                        Text(letter).font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(Color.glide).frame(width: 30)
+                        if case .openApp(let path) = model.settings.letterActions[letter] {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 22, height: 22)
+                        }
+                        Spacer()
+                        ActionPicker(action: Binding(get: { model.settings.letterActions[letter] ?? .none },
+                                                     set: { model.settings.letterActions[letter] = $0 }))
+                            .frame(width: 240).accessibilityLabel("Azione della lettera \(letter)")
+                        Button { model.settings.letterActions[letter] = nil } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).accessibilityLabel("Togli la lettera \(letter)")
+                    }
+                }
+                Menu("Associa una lettera…") {
+                    ForEach(Self.alphabet.filter { model.settings.letterActions[$0] == nil }, id: \.self) { l in
+                        Button(l) { if let app = ActionPicker.pickApp() { model.settings.letterActions[l] = app } }
+                    }
+                }
+                .fixedSize()
+            } header: { Text("Le tue lettere") } footer: {
+                Text("Scegli la lettera, poi l’app. Dal menu a destra puoi cambiarla con un link, un comando rapido o un’azione.")
+                    .foregroundStyle(.secondary)
             }
             Section("Impara la tua scrittura") {
                 if let last = model.lastLetter {
@@ -329,7 +354,7 @@ private struct LettersTab: View {
                         Text(last.letters.isEmpty ? "Non riconosciuta" : "Letta come " + last.letters.joined(separator: " o ")).font(.headline)
                         Spacer()
                         Menu("Era…") {
-                            ForEach("ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init), id: \.self) { l in
+                            ForEach(Self.alphabet, id: \.self) { l in
                                 Button(l) { model.teach(last, as: l) }
                             }
                         }
@@ -346,6 +371,11 @@ private struct LettersTab: View {
                         Button("Dimentica tutte") { model.settings.letterSamples = [:] }
                     }
                 }
+            }
+            Section("Mentre tieni premuti ⌘⌥") {
+                hint("hand.tap", "Tocca", "passa all’app successiva")
+                hint("textformat.abc", "Aspetta un attimo e scrivi un’altra lettera", "restringe la scelta: S, poi P")
+                hint("questionmark.circle", "Se la lettera è dubbia", "non si apre niente finché non scegli")
             }
         }
         .formStyle(.grouped)

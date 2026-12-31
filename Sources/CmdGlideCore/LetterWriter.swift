@@ -73,6 +73,7 @@ public struct AppEntry: Equatable, Sendable {
     public let name: String
     public let path: String
     public let uses: Double
+    public let action: Action
     struct Key: Equatable { let text: String; let primary: Bool }
     /// "Utility Disco" si trova con U e, più in basso, con D. "Microsoft Word" vale sia M sia W.
     let keys: [Key]
@@ -83,6 +84,7 @@ public struct AppEntry: Equatable, Sendable {
         self.name = name
         self.path = path
         self.uses = uses
+        action = .openApp(path)
         var keys: [Key] = []
         for n in [name, alias].compactMap({ $0 }) {
             let words = n.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
@@ -93,6 +95,15 @@ public struct AppEntry: Equatable, Sendable {
         }
         self.keys = keys.filter(\.primary) + keys.filter { !$0.primary }
     }
+
+    /// Voce scelta dall'utente per una lettera: può essere anche un link o un comando.
+    public init(name: String, assigned action: Action) {
+        self.name = name
+        if case .openApp(let path) = action { self.path = path } else { path = "" }
+        uses = 0
+        self.action = action
+        keys = []
+    }
 }
 
 public struct AppSearch: Equatable {
@@ -101,7 +112,8 @@ public struct AppSearch: Equatable {
     public let doubt: [String]
 
     /// `learned`: quante volte l'utente ha aperto ogni app (per percorso) con queste stesse lettere.
-    public init(letters: [[String]], in catalog: [AppEntry], learned: [String: Int] = [:]) {
+    /// `assigned`: lettere associate a mano. Con una lettera sola vengono prima di tutto.
+    public init(letters: [[String]], in catalog: [AppEntry], learned: [String: Int] = [:], assigned: [String: AppEntry] = [:]) {
         guard !letters.isEmpty, letters.allSatisfy({ !$0.isEmpty }) else { apps = []; doubt = []; return }
         func matches(_ key: String) -> Bool {
             let k = key.map(String.init)
@@ -112,6 +124,13 @@ public struct AppSearch: Equatable {
             guard let key = app.keys.first(where: { matches($0.text) }) else { continue }
             let rank = Double(learned[app.path] ?? 0) * 1000 + (key.primary ? 100 : 0) + log(1 + app.uses)
             found.append((app, key.text, rank))
+        }
+        if letters.count == 1 {
+            for letter in letters[0] {
+                guard let entry = assigned[letter] else { continue }
+                found.removeAll { $0.app.action == entry.action }
+                found.append((entry, letter, 1_000_000))
+            }
         }
         found.sort { ($0.rank, $1.app.name) > ($1.rank, $0.app.name) }
         apps = found.map(\.app)

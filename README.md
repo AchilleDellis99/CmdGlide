@@ -43,7 +43,10 @@ Your most used app with that initial is highlighted: let go of the keys to open 
 - **Pause briefly, then write another letter** to narrow it down: S, then P, for Spotify.
 - **If a letter could be two different ones, nothing opens** until you choose.
 
-If it misreads your handwriting, teach it in the **Lettere** (Letters) tab. Everything stays on your Mac.
+You can also assign a letter yourself in the **Lettere** (Letters) tab, to an app, a URL, a shortcut or any action.
+Your choice always comes first.
+
+If it misreads your handwriting, teach it in the same tab. Everything stays on your Mac.
 
 ### More fingers
 
