@@ -69,10 +69,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 enum Snapshot {
     static func write(to dir: URL, model: AppModel) {
         model.lastStroke = LastStroke(points: [PadPoint(0.3, 0.8), PadPoint(0.68, 0.76), PadPoint(0.36, 0.25), PadPoint(0.75, 0.2)], shapeID: nil)
-        for (i, name) in ["trackpad", "forme", "generali"].enumerated() {
+        for (i, name) in ["trackpad", "forme", "dita", "generali"].enumerated() {
             render(SettingsView(model: model, tab: i).background(Color(nsColor: .windowBackgroundColor)), dir, name)
         }
         render(HUDView(content: .level(symbol: "speaker.wave.3.fill", value: 0.6)), dir, "hud-volume")
+        render(HUDView(content: .knob(symbol: "play.rectangle.fill", angle: 75, value: nil)), dir, "hud-manopola")
+        render(HUDView(content: .knob(symbol: "speaker.wave.3.fill", angle: 0.6 * 270 - 135, value: 0.6)), dir, "hud-manopola-volume")
         render(HUDView(content: .drawing(Settings.defaultShapes[2].points)), dir, "hud-zeta")
     }
     private static func render(_ view: some View, _ dir: URL, _ name: String) {

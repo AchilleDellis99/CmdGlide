@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
     private var level: Double?
     private var initialLevel: Double?
     private var netSteps = 0
+    private var knobAngle = 0.0
+    private var knobPending = 0.0
     private var drawingShown = false
     private var permissionTimer: Timer?
     private static let key = "settings"
@@ -44,6 +46,12 @@ final class AppModel: ObservableObject {
             guard let self, let spot = self.engine.clickSpot,
                   self.tapAction(spot.zone, spot.side) != .none else { return false }
             self.engine.pressClick()
+            return true
+        }
+        tap.isMultiTouch = { [weak self] in self?.engine.isMultiTouch ?? false }
+        tap.onRightClick = { [weak self] in
+            guard let self, self.engine.pendingChord != nil, self.settings.chord2 != .none else { return false }
+            self.engine.pressChord()
             return true
         }
         tap.onClickReleased = { [weak self] in self.map { $0.handle($0.engine.releaseClick()) } }
@@ -126,6 +134,19 @@ final class AppModel: ObservableObject {
                 guard action != .none else { continue }
                 tap.swallowTapClick()
                 perform(action)
+            case .chord(let fingers):
+                let action = [2: settings.chord2, 3: settings.chord3, 4: settings.chord4][fingers] ?? .none
+                guard action != .none else { continue }
+                tap.swallowTapClick()
+                perform(action)
+            case .knobBegan:
+                guard settings.knob != .none else { continue }
+                knobAngle = 0
+                knobPending = 0
+                level = settings.knob == .volume ? Volume.level : settings.knob == .brightness ? Brightness.level : nil
+                tap.knobActive = true
+                tap.freezeCursor()
+            case .knob(let degrees): turnKnob(degrees)
             case .drawing(let points):
                 drawingShown = true
                 hud.show(.drawing(points))
@@ -144,6 +165,7 @@ final class AppModel: ObservableObject {
                     hud.show(.message(symbol: "questionmark", text: "Forma non riconosciuta"))
                 }
             case .ended:
+                if tap.knobActive { tap.knobActive = false }
                 tap.releaseCursor()
                 if drawingShown { drawingShown = false; hud.dismiss() } else { hud.hide() }
             }
@@ -180,18 +202,46 @@ final class AppModel: ObservableObject {
     private func target(_ zone: Zone) -> SliderTarget { zone == .left ? settings.left : settings.right }
 
     private func adjust(_ zone: Zone, _ delta: Double) {
-        guard let current = level else { return }
+        guard let (symbol, value) = setLevel(target(zone), by: delta) else { return }
+        hud.show(.level(symbol: symbol, value: value))
+    }
+
+    private func setLevel(_ target: SliderTarget, by delta: Double) -> (symbol: String, value: Double)? {
+        guard target != .none, let current = level else { return nil }
         let new = min(1, max(0, current + delta * settings.sensitivity))
         level = new
-        switch target(zone) {
-        case .none: return
-        case .volume:
-            Volume.level = new
-            if delta > 0, Volume.muted { Volume.muted = false }
-            hud.show(.level(symbol: new == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill", value: new))
-        case .brightness:
+        if target == .brightness {
             Brightness.level = new
-            hud.show(.level(symbol: "sun.max.fill", value: new))
+            return ("sun.max.fill", new)
+        }
+        Volume.level = new
+        if delta > 0, Volume.muted { Volume.muted = false }
+        return (new == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill", new)
+    }
+
+    private func turnKnob(_ degrees: Double) {
+        let target = settings.knob
+        knobAngle += degrees
+        switch target {
+        case .none: return
+        case .volume, .brightness:
+            // Tre quarti di giro coprono tutta la corsa, come su uno stereo.
+            guard let (symbol, value) = setLevel(target == .volume ? .volume : .brightness, by: degrees / 270) else {
+                hud.show(.message(symbol: "exclamationmark.triangle", text: "Non regolabile su questo dispositivo"))
+                return
+            }
+            hud.show(.knob(symbol: symbol, angle: value * 270 - 135, value: value))
+        case .seek, .zoom:
+            knobPending += degrees
+            let notch = target == .seek ? 15.0 : 30.0
+            while abs(knobPending) >= notch {
+                let forward = knobPending > 0
+                knobPending -= forward ? notch : -notch
+                if target == .seek { ActionRunner.run(forward ? .seekForward : .seekBackward) }
+                else { ActionRunner.run(.keystroke(forward ? "cmd+plus" : "cmd+minus")) }
+            }
+            lastAction = target.title
+            hud.show(.knob(symbol: target.symbol, angle: knobAngle, value: nil))
         }
     }
 
@@ -204,5 +254,9 @@ final class AppModel: ObservableObject {
         default: hud.show(.message(symbol: action.symbol, text: action.title))
         }
         ActionRunner.run(action)
+        if action == .toggleMute {
+            let muted = Volume.muted
+            hud.show(.message(symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", text: muted ? "Muto" : "Audio attivo"))
+        }
     }
 }

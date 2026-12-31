@@ -2,6 +2,9 @@ import Foundation
 
 public enum SliderTarget: String, Codable, CaseIterable, Sendable { case none, volume, brightness }
 
+/// Cosa regola la manopola a due dita.
+public enum KnobTarget: String, Codable, CaseIterable, Sendable { case none, seek, zoom, volume, brightness }
+
 public enum Action: Codable, Hashable, Sendable {
     case none
     case playPause, nextTrack, previousTrack, seekForward, seekBackward, toggleMute
@@ -40,11 +43,41 @@ public struct Settings: Codable, Equatable, Sendable {
     public var bottomTap = Action.screenshotArea
     public var bottomLeft = Action.missionControl
     public var bottomRight = Action.screenshotFull
+    public var chord2 = Action.toggleMute
+    public var chord3 = Action.screenshotToolbar
+    public var chord4 = Action.showDesktop
+    public var knob = KnobTarget.seek
     public var sensitivity = 1.0
     public var sideWidth = 0.15
     public var edgeHeight = 0.18
     public var shapes = Settings.defaultShapes
     public init() {}
+
+    /// Ogni voce mancante prende il valore iniziale: le impostazioni salvate
+    /// da una versione precedente non si perdono quando se ne aggiungono di nuove.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ value: inout T) throws {
+            if let v = try c.decodeIfPresent(T.self, forKey: key) { value = v }
+        }
+        try read(.enabled, &enabled)
+        try read(.left, &left)
+        try read(.right, &right)
+        try read(.topTap, &topTap)
+        try read(.topLeft, &topLeft)
+        try read(.topRight, &topRight)
+        try read(.bottomTap, &bottomTap)
+        try read(.bottomLeft, &bottomLeft)
+        try read(.bottomRight, &bottomRight)
+        try read(.chord2, &chord2)
+        try read(.chord3, &chord3)
+        try read(.chord4, &chord4)
+        try read(.knob, &knob)
+        try read(.sensitivity, &sensitivity)
+        try read(.sideWidth, &sideWidth)
+        try read(.edgeHeight, &edgeHeight)
+        try read(.shapes, &shapes)
+    }
 
     public var recognizer: ShapeRecognizer {
         ShapeRecognizer(templates: shapes.flatMap { s in
@@ -96,5 +129,6 @@ public struct KeyCombo: Equatable {
         "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121,
         "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109,
         "f11": 103, "f12": 111,
+        "plus": 69, "minus": 78, // tastierino: uguali su ogni layout
     ]
 }

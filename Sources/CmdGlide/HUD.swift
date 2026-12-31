@@ -6,6 +6,8 @@ enum HUDContent: Equatable {
     case level(symbol: String, value: Double)
     case message(symbol: String, text: String)
     case drawing([PadPoint])
+    /// `value` da 0 a 1 disegna l'arco pieno; nil per una manopola che gira senza fine.
+    case knob(symbol: String, angle: Double, value: Double?)
 }
 
 extension Color {
@@ -18,6 +20,42 @@ struct StrokeShape: SwiftUI.Shape {
         var p = Path()
         p.addLines(points.map { CGPoint(x: r.minX + $0.x * r.width, y: r.maxY - $0.y * r.height) })
         return p
+    }
+}
+
+struct KnobView: View {
+    let symbol: String
+    let angle: Double
+    let value: Double?
+    var body: some View {
+        ZStack {
+            ForEach(0..<24, id: \.self) { i in
+                let degrees = Double(i) * 15
+                Capsule()
+                    .fill(lit(degrees) ? Color.glide : Color.primary.opacity(0.2))
+                    .frame(width: 3, height: 9)
+                    .offset(y: -58)
+                    .rotationEffect(.degrees(degrees))
+            }
+            Circle().fill(Color.primary.opacity(0.10)).frame(width: 92, height: 92)
+            Capsule().fill(Color.glide).frame(width: 6, height: 18).offset(y: -32).rotationEffect(.degrees(angle))
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.title2)
+                if let value { Text("\(Int((value * 100).rounded()))").font(.caption).monospacedDigit() }
+            }
+        }
+        .frame(width: 130, height: 130)
+    }
+
+    private func lit(_ degrees: Double) -> Bool {
+        if let value {
+            // La corsa va da -135° a +135°, come su uno stereo.
+            let position = (degrees + 135).truncatingRemainder(dividingBy: 360)
+            return position <= 270 && value > 0 && position <= value * 270
+        }
+        let current = (angle.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        let gap = abs(current - degrees)
+        return min(gap, 360 - gap) <= 22.5
     }
 }
 
@@ -43,6 +81,8 @@ struct HUDView: View {
                     Image(systemName: symbol).font(.title2)
                     Text(text).font(.headline).lineLimit(1)
                 }
+            case .knob(let symbol, let angle, let value):
+                KnobView(symbol: symbol, angle: angle, value: value)
             case .drawing(let points):
                 StrokeShape(points: points)
                     .stroke(Color.glide, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))

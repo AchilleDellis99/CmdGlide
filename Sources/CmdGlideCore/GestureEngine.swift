@@ -14,6 +14,9 @@ public final class GestureEngine {
         case tap(Zone, Direction?)      // bordo alto/basso: terzo sinistro, centro (nil) o destro
         case drawing([PadPoint])        // tratto in corso
         case stroke([PadPoint])         // tratto finito, da riconoscere
+        case chord(Int)                 // tocco con 2, 3 o 4 dita
+        case knobBegan
+        case knob(Double)               // gradi, positivi in senso orario
         case ended
     }
 
@@ -45,6 +48,7 @@ public final class GestureEngine {
     }
 
     private var session: Session?
+    private var multi: MultiTouch?
     private var blocked = false
     private var awaitingLift = false
     private var commandDownAt: Double?
@@ -58,7 +62,10 @@ public final class GestureEngine {
             commandDownAt = time
             blocked = false
             if fingers.count == 1 { begin(fingers[0], at: time, withCommand: false) }
-            else if fingers.count > 1 { blocked = true }
+            else if fingers.count > 1, !awaitingLift {
+                multi = MultiTouch(startTime: time, quick: false)
+                _ = multi?.update(fingers)
+            }
             return []
         }
         guard commandDownAt != nil else { return [] }
@@ -74,6 +81,15 @@ public final class GestureEngine {
         blocked = true
         return cancel()
     }
+
+    /// Più dita appoggiate con ⌘: gli eventi di scorrimento che ne nascono non sono un'interruzione.
+    public var isMultiTouch: Bool { multi != nil }
+
+    /// Dita appoggiate, se un clic destro (due dita) può ancora valere come accordo.
+    public var pendingChord: Int? {
+        multi.flatMap { $0.isUndecided && fingers.count == 2 ? 2 : nil }
+    }
+    public func pressChord() { multi?.clicked = true }
 
     /// Punto in cui un clic premuto ora vale come un tocco. Nil se è un normale ⌘-clic.
     public var clickSpot: (zone: Zone, side: Direction?)? {
@@ -102,10 +118,8 @@ public final class GestureEngine {
             return out
         }
         guard !blocked else { return [] }
-        guard touches.count == 1, let touch = touches.first else {
-            blocked = true
-            return cancel()
-        }
+        if multi != nil || touches.count > 1 { return multiTouch(touches, at: time) }
+        let touch = touches[0]
         guard var s = session, s.id == touch.id else {
             let out = finish(at: time, lifted: true)
             begin(touch, at: time, withCommand: true)
@@ -152,17 +166,48 @@ public final class GestureEngine {
         return out
     }
 
+    private func multiTouch(_ touches: [Touch], at time: Double) -> [Output] {
+        if multi == nil {
+            if let s = session {
+                // Un secondo dito a gesto già iniziato lo annulla.
+                guard case .undecided = s.phase, !s.clicked else {
+                    awaitingLift = true
+                    return cancel()
+                }
+                multi = MultiTouch(startTime: s.startTime, quick: s.touchBeganWithCommand,
+                                   first: Touch(id: s.id, point: s.start))
+                session = nil
+            } else {
+                multi = MultiTouch(startTime: time, quick: true)
+            }
+        }
+        switch multi?.update(touches) {
+        case .knobBegan: return [.knobBegan]
+        case .turned(let degrees): return [.knob(degrees)]
+        case .knobEnded:
+            multi = nil
+            awaitingLift = true
+            return [.ended]
+        default: return []
+        }
+    }
+
     private func begin(_ t: Touch, at time: Double, withCommand: Bool) {
         session = Session(id: t.id, start: t.point, last: t.point, startTime: time,
                           touchBeganWithCommand: withCommand, points: [t.point])
     }
 
     private func cancel() -> [Output] {
-        defer { session = nil }
-        return session == nil ? [] : [.ended]
+        defer { session = nil; multi = nil }
+        return session == nil && multi == nil ? [] : [.ended]
     }
 
     private func finish(at time: Double, lifted: Bool) -> [Output] {
+        if let m = multi {
+            multi = nil
+            if lifted, let n = m.chord(at: time) { return [.chord(n), .ended] }
+            return [.ended]
+        }
         guard let s = session else { return [] }
         session = nil
         switch s.phase {

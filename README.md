@@ -21,9 +21,11 @@ Hold Command, then:
 | Center | draw a circle | Copy an area of the screen to the clipboard |
 | Center | draw a square | Show the desktop |
 | Center | draw a Z | Lock the screen |
+| Anywhere | tap with 2 / 3 / 4 fingers | Mute / screenshot tools / show the desktop |
+| Anywhere | turn two fingers like a knob | Scrub through a video |
 
 You can change every action in the settings. You can also draw your own shapes and link them to an app,
-a URL, a shortcut from the Shortcuts app or a key combination.
+a URL, a shortcut from the Shortcuts app or a key combination. The knob can also control zoom, volume or brightness.
 
 Your squares can look like potatoes. If CmdGlide still gets one wrong, open **Forme** (Shapes) in the settings,
 draw it again and pick the right shape from **Era…** (It was…). It learns how you draw.
@@ -59,7 +61,8 @@ with the minus button, then add it again.
 - Skipping in a video presses the left and right arrow keys, so the video must be in the active window.
 - Command-clicks on the top and bottom edges run that zone's action. To Command-click a link, use the rest of
   the trackpad, or set that zone to **Nessuna azione** (No action).
-- Pressing another key or adding a second finger cancels the gesture, so Command-C and friends work as usual.
+- Pressing another key or adding a second finger halfway through cancels the gesture, so Command-C and friends work as usual.
+- Two-finger scrolling and pinching with Command held still reach the app you are using.
 - Screenshots use the standard macOS shortcuts.
 - Finger positions and brightness come from private Apple frameworks (`MultitouchSupport`, `DisplayServices`).
   A macOS update could break them, and the app can't be on the Mac App Store.

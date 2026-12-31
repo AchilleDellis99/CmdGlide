@@ -55,6 +55,27 @@ extension Action {
     }
 }
 
+extension KnobTarget {
+    var title: String {
+        switch self {
+        case .none: "Nessuna azione"
+        case .seek: "Avanti e indietro nel video"
+        case .zoom: "Zoom"
+        case .volume: "Volume"
+        case .brightness: "Luminosità"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .none: "circle.dashed"
+        case .seek: "play.rectangle.fill"
+        case .zoom: "plus.magnifyingglass"
+        case .volume: "speaker.wave.3.fill"
+        case .brightness: "sun.max.fill"
+        }
+    }
+}
+
 enum ActionRunner {
     static func run(_ action: Action) {
         switch action {

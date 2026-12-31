@@ -141,6 +141,7 @@ final class EngineTests: XCTestCase {
         _ = e.command(down: true, at: 0)
         _ = e.touches([Touch(id: 1, point: PadPoint(0.95, 0.2))], at: 0.2)
         let two = [Touch(id: 1, point: PadPoint(0.95, 0.5)), Touch(id: 2, point: PadPoint(0.5, 0.5))]
+        _ = e.touches([Touch(id: 1, point: PadPoint(0.95, 0.4))], at: 0.25)
         XCTAssertEqual(e.touches(two, at: 0.3), [.ended])
         XCTAssertEqual(e.touches([Touch(id: 1, point: PadPoint(0.95, 0.9))], at: 0.4), [])
     }
@@ -176,6 +177,103 @@ final class EngineTests: XCTestCase {
         }
         XCTAssertEqual(raw.withUnsafeBytes { Touch.decode($0.baseAddress!, count: 2) },
                        [Touch(id: 7, point: PadPoint(0.25, 0.75))])
+    }
+}
+
+final class MultiTouchTests: XCTestCase {
+    typealias Out = GestureEngine.Output
+
+    /// Fotogrammi a 100 Hz; ⌘ è premuto da 0.
+    private func run(_ frames: [[PadPoint]], lift: Bool = true) -> [Out] {
+        let e = GestureEngine()
+        var out = e.command(down: true, at: 0), t = 0.2
+        for f in frames {
+            out += e.touches(f.enumerated().map { Touch(id: Int32($0.offset), point: $0.element) }, at: t)
+            t += 0.01
+        }
+        if lift { out += e.touches([], at: t) }
+        return out
+    }
+    private func rest(_ n: Int, frames: Int = 10) -> [[PadPoint]] {
+        Array(repeating: (0..<n).map { PadPoint(0.3 + 0.12 * Double($0), 0.5) }, count: frames)
+    }
+    /// Due dita opposte attorno a un centro, `degrees` positivi in senso orario.
+    private func twist(_ degrees: Double, frames: Int = 50, drift: Double = 0) -> [[PadPoint]] {
+        (0...frames).map { i in
+            let k = Double(i) / Double(frames), a = -degrees * k * .pi / 180 + 0.6
+            return [0, Double.pi].map { side in
+                PadPoint(0.5 + drift * k + 0.2 * cos(a + side) / PadPoint.aspect, 0.5 + 0.2 * sin(a + side))
+            }
+        }
+    }
+    private func turned(_ out: [Out]) -> Double {
+        out.reduce(0) { if case .knob(let d) = $1 { return $0 + d }; return $0 }
+    }
+
+    func testChords() {
+        for n in 2...4 { XCTAssertEqual(run(rest(n)), [.chord(n), .ended]) }
+        XCTAssertEqual(run(rest(5)), [.ended])
+    }
+    func testFingersLandAndLiftOneAtATime() {
+        XCTAssertEqual(run(rest(1, frames: 3) + rest(2, frames: 3) + rest(3, frames: 6) + rest(2, frames: 2) + rest(1, frames: 2)),
+                       [.chord(3), .ended])
+    }
+    func testLongRestIsNotAChord() {
+        XCTAssertEqual(run(rest(2, frames: 60)), [.ended])
+    }
+    func testKnobBothWays() {
+        let right = run(twist(180)), left = run(twist(-180))
+        XCTAssertEqual(right.first, .knobBegan)
+        XCTAssertEqual(right.last, .ended)
+        XCTAssertEqual(turned(right), 180 - 12, accuracy: 5)
+        XCTAssertEqual(turned(left), -180 + 12, accuracy: 5)
+    }
+    func testKnobPastAFullTurnWithDrift() {
+        XCTAssertEqual(turned(run(twist(400, frames: 120, drift: 0.05))), 388, accuracy: 8)
+    }
+    func testScrollAndPinchAreLeftAlone() {
+        let scroll = (0...30).map { i in [PadPoint(0.4, 0.3 + Double(i) * 0.015), PadPoint(0.55, 0.32 + Double(i) * 0.015)] }
+        let pinch = (0...30).map { i in [PadPoint(0.45 - Double(i) * 0.008, 0.5), PadPoint(0.55 + Double(i) * 0.008, 0.52)] }
+        XCTAssertEqual(run(scroll), [.ended])
+        XCTAssertEqual(run(pinch), [.ended])
+    }
+    func testRestingThumbIsNotAKnob() {
+        let move = (0...30).map { i in [PadPoint(0.3, 0.1), PadPoint(0.4 + Double(i) * 0.012, 0.7 - Double(i) * 0.01)] }
+        XCTAssertEqual(run(move), [.ended])
+    }
+    func testKnobEndsWhenAFingerLeavesAndNeedsALift() {
+        let out = run(twist(90) + [[PadPoint(0.9, 0.2)], [PadPoint(0.9, 0.5)], [PadPoint(0.9, 0.8)]])
+        XCTAssertEqual(out.filter { $0 == .ended }.count, 1)
+        XCTAssertEqual(out.last, .ended)
+    }
+    func testShortcutCancelsAndCommandReleaseIsNotAChord() {
+        let e = GestureEngine()
+        let two = [Touch(id: 1, point: PadPoint(0.4, 0.5)), Touch(id: 2, point: PadPoint(0.6, 0.5))]
+        _ = e.command(down: true, at: 0)
+        _ = e.touches(two, at: 0.2)
+        XCTAssertEqual(e.command(down: false, at: 0.25), [.ended])
+        _ = e.touches([], at: 0.3)
+        _ = e.command(down: true, at: 1)
+        _ = e.touches(two, at: 1.2)
+        XCTAssertEqual(e.interrupt(), [.ended])
+        XCTAssertEqual(e.touches([], at: 1.3), [])
+    }
+    func testTwoFingerPressIsAChord() {
+        let e = GestureEngine()
+        let two = [Touch(id: 1, point: PadPoint(0.4, 0.5)), Touch(id: 2, point: PadPoint(0.6, 0.5))]
+        _ = e.command(down: true, at: 0)
+        _ = e.touches(two, at: 0.2)
+        XCTAssertEqual(e.pendingChord, 2)
+        e.pressChord()
+        XCTAssertEqual(e.touches([], at: 1.5), [.chord(2), .ended])
+    }
+    func testSettingsFromVersion01KeepTheirValues() throws {
+        var s = Settings()
+        s.right = .brightness
+        s.shapes[0].name = "Patata"
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
+        for k in ["chord2", "chord3", "chord4", "knob"] { XCTAssertNotNil(json.removeValue(forKey: k)) }
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: json)), s)
     }
 }
 

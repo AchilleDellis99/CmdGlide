@@ -11,19 +11,31 @@ final class EventTap {
     /// Restituisce true se il clic è un gesto e non deve arrivare alle altre app.
     var onClick: (() -> Bool)?
     var onClickReleased: (() -> Void)?
+    /// Come onClick, per il clic destro che macOS genera con due dita.
+    var onRightClick: (() -> Bool)?
+    /// Vero con più dita appoggiate: lo scorrimento viene da loro e non annulla il gesto.
+    var isMultiTouch: (() -> Bool)?
+    /// Durante la manopola le altre app non devono scorrere, ruotare o ingrandire.
+    var knobActive = false {
+        didSet { if oldValue, !knobActive { swallowMomentumUntil = ProcessInfo.processInfo.systemUptime + 2 } }
+    }
 
     private var tap: CFMachPort?
     private var frozenAt: CGPoint?
     private var swallowClicksUntil = 0.0
     private var swallowMouseUp = false
+    private var swallowRightUp = false
+    private var swallowMomentumUntil = 0.0
+    /// NSEvent.EventType.gesture: rotazione e zoom del trackpad.
+    private static let gesture: UInt32 = 29
 
     var isRunning: Bool { tap != nil }
 
     func start() -> Bool {
         guard tap == nil else { return true }
         let types: [CGEventType] = [.flagsChanged, .keyDown, .mouseMoved, .leftMouseDown, .leftMouseUp,
-                                    .rightMouseDown, .leftMouseDragged, .scrollWheel]
-        let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+                                    .rightMouseDown, .rightMouseUp, .leftMouseDragged, .scrollWheel]
+        let mask = types.reduce(CGEventMask(1) << Self.gesture) { $0 | (1 << $1.rawValue) }
         tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                 eventsOfInterest: mask, callback: { _, type, event, context in
             let me = Unmanaged<EventTap>.fromOpaque(context!).takeUnretainedValue()
@@ -58,6 +70,7 @@ final class EventTap {
             return true
         }
         guard event.getIntegerValueField(.eventSourceUserData) != Self.signature else { return true }
+        if type.rawValue == Self.gesture { return !knobActive }
         switch type {
         case .flagsChanged:
             command(event.flags)
@@ -82,10 +95,33 @@ final class EventTap {
                 DispatchQueue.main.async { self.onClickReleased?() }
                 return false
             }
-        case .keyDown, .rightMouseDown, .scrollWheel:
+        case .rightMouseDown:
+            swallowRightUp = ProcessInfo.processInfo.systemUptime < swallowClicksUntil || onRightClick?() ?? false
+            if swallowRightUp { return false }
+            onInterrupt?()
+        case .rightMouseUp:
+            if swallowRightUp { swallowRightUp = false; return false }
+        case .scrollWheel:
+            return scroll(event)
+        case .keyDown:
             onInterrupt?()
         default: break
         }
+        return true
+    }
+
+    private func scroll(_ event: CGEvent) -> Bool {
+        // L'inerzia di uno scorrimento già finito non è un'azione dell'utente.
+        if event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 {
+            return !knobActive && ProcessInfo.processInfo.systemUptime >= swallowMomentumUntil
+        }
+        if knobActive {
+            // La fine passa sempre, o l'app in primo piano resterebbe a metà di uno scorrimento.
+            let ended: Int64 = 4, cancelled: Int64 = 8
+            return [ended, cancelled].contains(event.getIntegerValueField(.scrollWheelEventScrollPhase))
+        }
+        swallowMomentumUntil = 0
+        if isMultiTouch?() != true { onInterrupt?() }
         return true
     }
 

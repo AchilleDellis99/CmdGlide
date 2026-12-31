@@ -13,7 +13,8 @@ struct SettingsView: View {
             TabView(selection: $tab) {
                 PadTab(model: model).tabItem { Label("Trackpad", systemImage: "rectangle.and.hand.point.up.left") }.tag(0)
                 ShapesTab(model: model).tabItem { Label("Forme", systemImage: "scribble.variable") }.tag(1)
-                GeneralTab(model: model).tabItem { Label("Generali", systemImage: "gearshape") }.tag(2)
+                FingersTab(model: model).tabItem { Label("Più dita", systemImage: "hand.raised.fingers.spread") }.tag(2)
+                GeneralTab(model: model).tabItem { Label("Generali", systemImage: "gearshape") }.tag(3)
             }
             .padding(16)
         }
@@ -300,6 +301,47 @@ private struct NewShapeSheet: View {
             }
         }
         .padding(20).frame(width: 480)
+    }
+}
+
+// MARK: - Più dita
+
+private struct FingersTab: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        Form {
+            Section {
+                chord(2, $model.settings.chord2)
+                chord(3, $model.settings.chord3)
+                chord(4, $model.settings.chord4)
+            } header: { Text("Accordi") } footer: {
+                Text("Con ⌘ premuto, tocca il trackpad con più dita insieme e sollevale subito.").foregroundStyle(.secondary)
+            }
+            Section {
+                HStack(spacing: 24) {
+                    KnobView(symbol: model.settings.knob.symbol, angle: 40, value: nil)
+                    Picker("Ruotando regoli", selection: $model.settings.knob) {
+                        ForEach(KnobTarget.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                }
+            } header: { Text("Manopola") } footer: {
+                Text("Con ⌘ premuto, appoggia due dita e ruotale come su una manopola vera.").foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func chord(_ fingers: Int, _ action: Binding<Action>) -> some View {
+        HStack {
+            HStack(spacing: 5) {
+                ForEach(0..<fingers, id: \.self) { _ in Circle().fill(Color.glide).frame(width: 12, height: 12) }
+            }
+            .frame(width: 80, alignment: .leading)
+            .accessibilityHidden(true)
+            Text("\(fingers) dita")
+            Spacer()
+            ActionPicker(action: action).frame(width: 220).accessibilityLabel("Azione con \(fingers) dita")
+        }
     }
 }
 
