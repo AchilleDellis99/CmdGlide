@@ -43,9 +43,10 @@ public struct Settings: Codable, Equatable, Sendable {
     public var bottomTap = Action.screenshotArea
     public var bottomLeft = Action.missionControl
     public var bottomRight = Action.screenshotFull
-    public var chord2 = Action.toggleMute
-    public var chord3 = Action.screenshotToolbar
-    public var chord4 = Action.showDesktop
+    /// Due dita servono già per scorrere: l'accordo parte spento.
+    public var chord2 = Action.none
+    public var chord3 = Action.toggleMute
+    public var chord4 = Action.screenshotToolbar
     public var knob = KnobTarget.seek
     public var sensitivity = 1.0
     public var sideWidth = 0.15

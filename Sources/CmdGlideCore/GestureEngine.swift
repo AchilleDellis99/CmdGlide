@@ -49,6 +49,9 @@ public final class GestureEngine {
 
     private var session: Session?
     private var multi: MultiTouch?
+    private var lastMotion = -Double.infinity
+    /// Dopo uno scorrimento le dita ritoccano spesso il trackpad: non è un accordo.
+    static let chordCooldown = 0.5
     private var blocked = false
     private var awaitingLift = false
     private var commandDownAt: Double?
@@ -64,7 +67,7 @@ public final class GestureEngine {
             if fingers.count == 1 { begin(fingers[0], at: time, withCommand: false) }
             else if fingers.count > 1, !awaitingLift {
                 multi = MultiTouch(startTime: time, quick: false)
-                _ = multi?.update(fingers)
+                _ = multi?.update(fingers, at: time)
             }
             return []
         }
@@ -84,6 +87,9 @@ public final class GestureEngine {
 
     /// Più dita appoggiate con ⌘: gli eventi di scorrimento che ne nascono non sono un'interruzione.
     public var isMultiTouch: Bool { multi != nil }
+
+    /// Due dita appoggiate, ma non si sa ancora se ruotano o scorrono.
+    public var mayBecomeKnob: Bool { multi?.isUndecided ?? false && fingers.count == 2 }
 
     /// Dita appoggiate, se un clic destro (due dita) può ancora valere come accordo.
     public var pendingChord: Int? {
@@ -181,11 +187,12 @@ public final class GestureEngine {
                 multi = MultiTouch(startTime: time, quick: true)
             }
         }
-        switch multi?.update(touches) {
+        switch multi?.update(touches, at: time) {
         case .knobBegan: return [.knobBegan]
         case .turned(let degrees): return [.knob(degrees)]
         case .knobEnded:
             multi = nil
+            lastMotion = time
             awaitingLift = true
             return [.ended]
         default: return []
@@ -205,7 +212,8 @@ public final class GestureEngine {
     private func finish(at time: Double, lifted: Bool) -> [Output] {
         if let m = multi {
             multi = nil
-            if lifted, let n = m.chord(at: time) { return [.chord(n), .ended] }
+            if !m.isUndecided { lastMotion = time }
+            else if lifted, time - lastMotion >= Self.chordCooldown, let n = m.chord(at: time) { return [.chord(n), .ended] }
             return [.ended]
         }
         guard let s = session else { return [] }

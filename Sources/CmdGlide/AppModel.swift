@@ -49,7 +49,13 @@ final class AppModel: ObservableObject {
             return true
         }
         tap.isMultiTouch = { [weak self] in self?.engine.isMultiTouch ?? false }
+        tap.mayBecomeKnob = { [weak self] in
+            guard let self, self.settings.knob != .none else { return false }
+            return self.engine.mayBecomeKnob
+        }
         tap.onRightClick = { [weak self] in
+            // L'angolo del trackpad può essere impostato come clic destro: sul bordo vale come gli altri.
+            if self?.tap.onClick?() == true { return true }
             guard let self, self.engine.pendingChord != nil, self.settings.chord2 != .none else { return false }
             self.engine.pressChord()
             return true

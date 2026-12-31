@@ -218,6 +218,53 @@ final class MultiTouchTests: XCTestCase {
         XCTAssertEqual(run(rest(1, frames: 3) + rest(2, frames: 3) + rest(3, frames: 6) + rest(2, frames: 2) + rest(1, frames: 2)),
                        [.chord(3), .ended])
     }
+    func testThumbIsNotPartOfAChord() {
+        let bottom = Array(repeating: [PadPoint(0.4, 0.08), PadPoint(0.45, 0.4)], count: 10)
+        let high = Array(repeating: [PadPoint(0.35, 0.25), PadPoint(0.5, 0.75)], count: 10)
+        XCTAssertEqual(run(bottom), [.ended])
+        XCTAssertEqual(run(high), [.ended])
+    }
+    func testFingersLandingFarApartInTimeAreNotAChord() {
+        XCTAssertEqual(run(rest(1, frames: 16) + rest(2, frames: 8)), [.ended])
+    }
+    func testTouchRightAfterAScrollIsNotAChord() {
+        let e = GestureEngine()
+        func two(_ y: Double) -> [Touch] { [Touch(id: 1, point: PadPoint(0.4, y)), Touch(id: 2, point: PadPoint(0.52, y))] }
+        _ = e.command(down: true, at: 0)
+        for i in 0...20 { _ = e.touches(two(0.3 + Double(i) * 0.015), at: 0.2 + Double(i) * 0.01) }
+        _ = e.touches([], at: 0.45)
+        _ = e.touches(two(0.4), at: 0.55)
+        XCTAssertEqual(e.touches([], at: 0.65), [.ended])
+        _ = e.touches(two(0.4), at: 2)
+        XCTAssertEqual(e.touches([], at: 2.1), [.chord(2), .ended])
+    }
+    /// Scorrimenti veri: le dita non vanno parallele né alla stessa velocità.
+    func testSloppyScrollsNeverTurnTheKnob() {
+        var rng = Seeded(s: 5)
+        for _ in 0..<300 {
+            let angle = Double.random(in: 0...(2 * .pi), using: &rng), gap = Double.random(in: 0.12...0.35, using: &rng)
+            let aAngle = angle + .random(in: -0.35...0.35, using: &rng), bAngle = angle + .random(in: -0.35...0.35, using: &rng)
+            let aSpeed = Double.random(in: 0.006...0.015, using: &rng), bSpeed = aSpeed * .random(in: 0.6...1.4, using: &rng)
+            let frames = (0...40).map { i -> [PadPoint] in
+                let t = Double(i)
+                return [PadPoint(0.45 + cos(aAngle) * aSpeed * t, 0.5 + sin(aAngle) * aSpeed * t),
+                        PadPoint(0.45 + gap + cos(bAngle) * bSpeed * t, 0.52 + sin(bAngle) * bSpeed * t)]
+            }
+            XCTAssertEqual(run(frames), [.ended])
+        }
+    }
+    func testKnobStartsBeforeScrollIsReleased() {
+        // Finché è incerta lo scorrimento resta fermo, poi subito manopola: la pagina non si muove.
+        let e = GestureEngine()
+        _ = e.command(down: true, at: 0)
+        var began = false
+        for (i, f) in twist(120, frames: 60).enumerated() where !began {
+            let out = e.touches(f.enumerated().map { Touch(id: Int32($0.offset), point: $0.element) }, at: 0.2 + Double(i) * 0.01)
+            began = out.contains(.knobBegan)
+            XCTAssertTrue(began || e.mayBecomeKnob)
+        }
+        XCTAssertTrue(began)
+    }
     func testLongRestIsNotAChord() {
         XCTAssertEqual(run(rest(2, frames: 60)), [.ended])
     }

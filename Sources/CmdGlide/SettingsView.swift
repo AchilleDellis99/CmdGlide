@@ -315,7 +315,7 @@ private struct FingersTab: View {
                 chord(3, $model.settings.chord3)
                 chord(4, $model.settings.chord4)
             } header: { Text("Accordi") } footer: {
-                Text("Con ⌘ premuto, tocca il trackpad con più dita insieme e sollevale subito.").foregroundStyle(.secondary)
+                Text("Con ⌘ premuto, tocca con le dita affiancate e sollevale subito. Il pollice in basso non conta.").foregroundStyle(.secondary)
             }
             Section {
                 HStack(spacing: 24) {

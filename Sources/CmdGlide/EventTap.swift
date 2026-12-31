@@ -15,6 +15,8 @@ final class EventTap {
     var onRightClick: (() -> Bool)?
     /// Vero con più dita appoggiate: lo scorrimento viene da loro e non annulla il gesto.
     var isMultiTouch: (() -> Bool)?
+    /// Vero finché due dita possono ancora diventare una manopola: lo scorrimento aspetta.
+    var mayBecomeKnob: (() -> Bool)?
     /// Durante la manopola le altre app non devono scorrere, ruotare o ingrandire.
     var knobActive = false {
         didSet { if oldValue, !knobActive { swallowMomentumUntil = ProcessInfo.processInfo.systemUptime + 2 } }
@@ -26,6 +28,7 @@ final class EventTap {
     private var swallowMouseUp = false
     private var swallowRightUp = false
     private var swallowMomentumUntil = 0.0
+    private var heldScrollStart = false
     /// NSEvent.EventType.gesture: rotazione e zoom del trackpad.
     private static let gesture: UInt32 = 29
 
@@ -70,7 +73,7 @@ final class EventTap {
             return true
         }
         guard event.getIntegerValueField(.eventSourceUserData) != Self.signature else { return true }
-        if type.rawValue == Self.gesture { return !knobActive }
+        if type.rawValue == Self.gesture { return !knobActive && mayBecomeKnob?() != true }
         switch type {
         case .flagsChanged:
             command(event.flags)
@@ -100,7 +103,11 @@ final class EventTap {
             if swallowRightUp { return false }
             onInterrupt?()
         case .rightMouseUp:
-            if swallowRightUp { swallowRightUp = false; return false }
+            if swallowRightUp {
+                swallowRightUp = false
+                DispatchQueue.main.async { self.onClickReleased?() }
+                return false
+            }
         case .scrollWheel:
             return scroll(event)
         case .keyDown:
@@ -116,9 +123,23 @@ final class EventTap {
             return !knobActive && ProcessInfo.processInfo.systemUptime >= swallowMomentumUntil
         }
         if knobActive {
+            heldScrollStart = false
             // La fine passa sempre, o l'app in primo piano resterebbe a metà di uno scorrimento.
             let ended: Int64 = 4, cancelled: Int64 = 8
             return [ended, cancelled].contains(event.getIntegerValueField(.scrollWheelEventScrollPhase))
+        }
+        let began: Int64 = 1, changed: Int64 = 2
+        if event.getIntegerValueField(.scrollWheelEventScrollPhase) == began { heldScrollStart = false }
+        if mayBecomeKnob?() == true {
+            heldScrollStart = true
+            return false
+        }
+        if heldScrollStart {
+            // Era uno scorrimento: chi lo riceve deve comunque vederne l'inizio.
+            heldScrollStart = false
+            if event.getIntegerValueField(.scrollWheelEventScrollPhase) == changed {
+                event.setIntegerValueField(.scrollWheelEventScrollPhase, value: began)
+            }
         }
         swallowMomentumUntil = 0
         if isMultiTouch?() != true { onInterrupt?() }
